@@ -105,6 +105,10 @@ a.plk{color:var(--acc);font-weight:700;text-decoration:none}
 .hero2 .prev .pc{display:none}
 .hero2 .prev{margin-top:22px;max-width:460px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 @media(min-width:820px){.hero2{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);min-height:540px}.himg{aspect-ratio:auto;min-height:100%;background-position:56% 18%}.himg:after{background:linear-gradient(to right,rgba(14,28,58,0) 60%,#0e1c3a 100%)}.hero2 .ht{margin:0;padding:48px 44px 40px 4px;align-self:center}}
+details *{box-sizing:border-box}
+.evr{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.rsb{display:flex;gap:6px;flex-wrap:wrap}.rsb button{min-height:34px;padding:2px 10px;font-size:13px}.rsb button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.evf{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.evf label{margin:0;font-size:12px;min-width:0}.evf input,.evf select{min-width:0;width:100%}.evf input,.evf select{min-height:34px;padding:4px 6px;font-size:13px}
 .bar2{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:4px 0 8px}.bar2 i{display:block;height:100%}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .day.sel{outline:2px solid var(--acc)}.day.today b{text-decoration:underline}
@@ -655,10 +659,46 @@ function vCh(){
   <p class="muted">Tip: on a chart, press the camera icon, copy the image link or save the snapshot, then attach it to a trade.</p></div>
   <div class="note">Live TradingView charts can't be embedded inside this hosted page (its security rules block TradingView's script). The button opens the chart in a new tab or the TradingView app. For a fully embedded chart, run this file on your own site, where TradingView's free widget works.</div>`;
 }
+let fmo=null;
+const RSL={good:'▲ Good',flat:'● Neutral',bad:'▼ Bad'};
+function parseNum(x){if(x===undefined||x===null)return NaN;const t=String(x).replace(/,/g,'').match(/-?\d+(\.\d+)?/);return t?parseFloat(t[0]):NaN}
+function autoRes(e){const a=parseNum(e.act),f=parseNum(e.fc);if(isNaN(a)||isNaN(f))return null;if(a===f)return 'flat';return (a>f)===(e.pol!=='low')?'good':'bad'}
+function fundMonth(){const n=new Date();if(!fmo)fmo=new Date(n.getFullYear(),n.getMonth(),1);return fmo}
+function fundScores(mk){
+  const rows=MAJ.map(c=>({c,g:0,b:0,f:0}));
+  evs().filter(e=>e.date.startsWith(mk)&&e.res).forEach(e=>{const r=rows.find(x=>x.c===e.cur);if(!r)return;if(e.res==='good')r.g++;else if(e.res==='bad')r.b++;else r.f++});
+  rows.forEach(r=>{r.n=r.g-r.b;r.t=r.g+r.b+r.f});return rows;
+}
+const cat=r=>r.t===0?['–','']:r.n>=2?['Positive','dup']:r.n<=-2?['Negative','ddn']:['Mixed','dfl'];
+const sg=n=>(n>0?'+':n<0?'−':'')+Math.abs(n);
+function fundCard(){
+  const d=fundMonth(),mk=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),mn=d.toLocaleString('en',{month:'long',year:'numeric'});
+  const rows=fundScores(mk),rated=rows.filter(r=>r.t>0).sort((a,b)=>b.n-a.n||b.g-a.g||a.c.localeCompare(b.c)),rest=rows.filter(r=>r.t===0);
+  const evm=evs().filter(e=>e.date.startsWith(mk)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+  const nav=`<div class="bar"><button data-fm="-1" aria-label="Previous month">‹</button><b>${mn}</b><button data-fm="1" aria-label="Next month">›</button></div>`;
+  let note='';
+  if(rated.length){const t=rated[0],w=rated[rated.length-1],say=r=>`${r.g} good, ${r.b} bad${r.f?', '+r.f+' neutral':''} (net ${sg(r.n)}), ${cat(r)[0].toLowerCase()} catalyst`;
+    note=`<p style="margin:8px 0 0"><b>${t.c}</b> has the strongest data this month: ${say(t)}.${rated.length>1&&w!==t?` <b>${w.c}</b> is the weakest: ${say(w)}.`:''}</p>`}
+  const table=rated.length?`<div style="overflow-x:auto"><table class="lg dtab"><thead><tr><th>Currency</th><th>▲ Good</th><th>▼ Bad</th><th>● Flat</th><th>Net</th></tr></thead><tbody>${rated.concat(rest).map(r=>`<tr><td style="text-align:left"><b>${r.c}</b><div><span class="dch ${cat(r)[1]||'dn0'}" style="font-size:11px;padding:1px 6px">${cat(r)[0]}</span></div></td><td class="${r.g?'win':''}">${r.g}</td><td class="${r.b?'loss':''}">${r.b}</td><td>${r.f}</td><td class="${r.n>0?'win':r.n<0?'loss':''}"><b>${r.t?sg(r.n):'–'}</b></td></tr>`).join('')}</tbody></table></div>`:`<p class="muted" style="margin:8px 0 0">No results marked for ${mn} yet. After a release, mark it ▲ Good, ● Neutral or ▼ Bad for its currency below, and this scorecard builds itself.</p>`;
+  const list=evm.length?evm.map(e=>{const a=autoRes(e);return `<div class="evr"><div><span class="tag hi">${e.cur}</span> <b>${esc(e.title)}</b><div class="muted" style="font-size:12px">${e.date}${e.time?' '+e.time:''}</div></div>
+    <div class="rsb">${['good','flat','bad'].map(k=>`<button class="${e.res===k?'on':''}" data-rs="${e.id}|${k}">${RSL[k]}</button>`).join('')}</div>
+    <div class="evf"><label>Actual<input data-ef="act" data-eid="${e.id}" value="${esc(e.act||'')}" placeholder="e.g. 175K"></label><label>Forecast<input data-ef="fc" data-eid="${e.id}" value="${esc(e.fc||'')}" placeholder="e.g. 200K"></label><label>Better when<select data-ef="pol" data-eid="${e.id}"><option value="high" ${e.pol!=='low'?'selected':''}>Higher</option><option value="low" ${e.pol==='low'?'selected':''}>Lower</option></select></label></div>
+    ${a&&!e.man?`<div class="muted" style="font-size:12px">Worked out from actual vs forecast: ${RSL[a]}.</div>`:''}</div>`}).join(''):`<p class="muted" style="margin:6px 0 0">No events in ${mn}. Use Add event below (you can add releases that already happened).</p>`;
+  return `<div class="card"><b>Fundamental scorecard</b><div class="muted" style="font-size:13px">Built from the results you mark</div>${nav}${note}${table}
+  <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:14px">Mark results for ${mn} (${evm.length} event${evm.length===1?'':'s'})</summary>${list}</details>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Good means the result was better than expected for that currency. A currency with a net of +2 or more is a positive catalyst, −2 or less negative, in between mixed. Enter actual and forecast and the app decides, or tap the result yourself. Context for your own analysis, not advice.</p></div>`;
+}
+document.addEventListener('change',e=>{
+  const t=e.target;if(!t.dataset||!t.dataset.ef)return;
+  const ev=S.events.find(x=>x.id===t.dataset.eid);if(!ev)return;
+  ev[t.dataset.ef]=t.value.trim();ev.upd=Date.now();
+  if(!ev.man){const a=autoRes(ev);if(a)ev.res=a}
+  save();render();
+});
 function vNwEv(){
   const list=evs().filter(e=>fc.has(e.cur)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const up=list.filter(e=>e.date>=iso(new Date()));
-  return `<div class="bar"><h2>High-impact news</h2><button class="p" data-adde="1">Add event</button></div>
+  return fundCard()+`<div class="bar"><h2>High-impact news</h2><button class="p" data-adde="1">Add event</button></div>
   <div class="chips">${MAJ.map(c=>`<button class="${fc.has(c)?'on':''}" data-c="${c}">${c}</button>`).join('')}</div>
   <label style="margin-top:0">Show times in<select id="tzSel">${tzOpts(S.tz)}</select></label><div class="links"><a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">Forex Factory</a><a href="https://www.tradingview.com/economic-calendar/" target="_blank" rel="noopener">TradingView calendar</a><button data-nfp="1">Add this month's NFP</button></div>
   <div class="note">This page can't pull live data from Forex Factory. Copy the red-folder events you trade around into this list. They appear as red dots on your calendar.</div>
@@ -700,14 +740,15 @@ function openEvent(){
   <label>Time<input type="time" name="time"></label><label>Time zone of that time<select name="tz">${tzOpts(S.tz)}</select></label>
   <label>Currency<select name="cur">${MAJ.map(c=>`<option>${c}`).join('')}</select></label>
   <label>Event<input name="title" placeholder="CPI y/y, Rate decision" required></label>
+  <label>Result, if already released<select name="res"><option value="">Not released yet</option><option value="good">▲ Good for the currency</option><option value="flat">● Neutral</option><option value="bad">▼ Bad for the currency</option></select></label>
   <div class="row" style="margin-top:14px"><button type="button" data-close="1">Cancel</button><button class="p" type="submit">Save event</button></div></form>`;
   $('#dlg').showModal();
-  $('#ef').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const tm=f.get('time'),ev={id:Date.now()+'',date:f.get('date'),time:tm,cur:f.get('cur'),title:f.get('title')};if(tm)ev.utc=toUTC(ev.date,tm,f.get('tz'));S.events.push(ev);save();$('#dlg').close();render()};
+  $('#ef').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const tm=f.get('time'),ev={id:Date.now()+'',date:f.get('date'),time:tm,cur:f.get('cur'),title:f.get('title'),res:f.get('res')||undefined,man:f.get('res')?1:undefined};if(tm)ev.utc=toUTC(ev.date,tm,f.get('tz'));S.events.push(ev);save();$('#dlg').close();render()};
 }
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-fxw],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-fxw],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -722,6 +763,8 @@ document.addEventListener('click',e=>{
   else if(D.ct){S.cat=D.ct;calcPvManual=false;save()}
   else if(D.hs)return openLogin();
   else if(D.hc){openLogin();msg('New here? Type your email and tap Create account.',1);return}
+  else if(D.fm){const d=fundMonth();fmo=new Date(d.getFullYear(),d.getMonth()+ +D.fm,1)}
+  else if(D.rs){const [id,k]=D.rs.split('|'),ev=S.events.find(x=>x.id===id);if(ev){if(ev.res===k){delete ev.res;delete ev.man}else{ev.res=k;ev.man=1}ev.upd=Date.now();save()}}
   else if(D.gm){grMode=D.gm}
   else if(D.gl){grLim=!grLim}
   else if(D.edt){const t=S.trades.find(x=>x.id===D.edt);if(t)openEditor(t.img,v=>{t.img=v;save();render()});return}
