@@ -109,6 +109,9 @@ details *{box-sizing:border-box}
 .evr{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
 .rsb{display:flex;gap:6px;flex-wrap:wrap}.rsb button{min-height:34px;padding:2px 10px;font-size:13px}.rsb button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .evf{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.evf label{margin:0;font-size:12px;min-width:0}.evf input,.evf select{min-width:0;width:100%}.evf input,.evf select{min-height:34px;padding:4px 6px;font-size:13px}
+.lvbox{height:380px;margin-top:8px;border-radius:10px;overflow:hidden;background:var(--bg)}
+.lvbox .tradingview-widget-container,.lvbox .tradingview-widget-container__widget{height:100%;width:100%}
+details#lvd>summary{cursor:pointer}
 .bar2{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:4px 0 8px}.bar2 i{display:block;height:100%}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .day.sel{outline:2px solid var(--acc)}.day.today b{text-decoration:underline}
@@ -213,7 +216,9 @@ const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
 
 function render(){gate();
   $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
-  $('#view').innerHTML=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');paintAcct();maybeFx();
+  const html=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
+  if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
+  paintAcct();maybeFx();if(tab==='ch')loadLive();
 }
 const pc=(n,d=1)=>(n>=0?'+':'−')+Math.abs(n).toFixed(d)+'%';
 function stats(list){const w=list.filter(t=>t.pnl>0).length,l=list.filter(t=>t.pnl<0).length,n=list.length,p=sum(list);
@@ -652,12 +657,38 @@ function directionCard(){
   ${hourly?'':'<div class="muted" style="font-size:12px;margin-top:6px">1H and 4H appear once hourly data is on (see Get hourly updates above). D1 comes from daily central bank rates.</div>'}
   <div class="muted" style="font-size:12px;margin-top:6px">Bull: price and the 20 average are above the 50 average. Bear is the opposite. Flat is anything else. A trend filter, not a forecast. Updated ${when} ${tzName()}, about every hour while the market is open.${fxd.closed?' Market closed, so this is Friday’s close.':''}</div></div>`;
 }
+const LV=[['USD','TVC:DXY','US Dollar (DXY)'],['EUR','TVC:EXY','Euro (EXY)'],['GBP','TVC:BXY','Pound (BXY)'],['JPY','TVC:JXY','Yen (JXY)'],['AUD','TVC:AXY','Aus Dollar (AXY)'],['CAD','TVC:CXY','Can Dollar (CXY)'],['CHF','TVC:SXY','Franc (SXY)'],['NZD','TVC:ZXY','NZ Dollar (ZXY)']];
+const LVI=[['15','15 minutes'],['60','1 hour'],['240','4 hours'],['D','1 day']];
+function liveShell(){
+  const c=S.lv||{},cur=LV.some(x=>x[0]===c.cur)?c.cur:'USD',iv=LVI.some(x=>x[0]===c.iv)?c.iv:'60';
+  return `<div class="card"><details id="lvd" ${c.open?'open':''}><summary><b>Live charts</b> <span class="muted" style="font-size:13px">pick any major currency</span></summary>
+  <div class="two" style="margin-top:8px"><label>Currency<select id="lv_cur">${LV.map(([k,,n])=>`<option value="${k}" ${k===cur?'selected':''}>${k} · ${n}</option>`).join('')}</select></label><label>Timeframe<select id="lv_iv">${LVI.map(([k,n])=>`<option value="${k}" ${k===iv?'selected':''}>${n}</option>`).join('')}</select></label></div>
+  <div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div></details></div>`;
+}
+function themeNow(){const r=document.documentElement;return r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light'}
+function loadLive(){
+  const dt=$('#lvd');if(!dt||!dt.open)return;
+  const cur=$('#lv_cur').value,iv=$('#lv_iv').value,sym=(LV.find(x=>x[0]===cur)||LV[0])[1],th=themeNow(),key=[sym,iv,th,S.tz].join('|'),box=$('#lvbox');
+  if(box.dataset.key===key)return;
+  box.dataset.key=key;box.innerHTML='';
+  const wrap=document.createElement('div');wrap.className='tradingview-widget-container';
+  const inner=document.createElement('div');inner.className='tradingview-widget-container__widget';wrap.appendChild(inner);
+  const sc=document.createElement('script');sc.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';sc.async=true;
+  sc.text=JSON.stringify({autosize:true,symbol:sym,interval:iv,timezone:S.tz||'Etc/UTC',theme:th,style:'1',locale:'en',allow_symbol_change:false,hide_side_toolbar:true,calendar:false,support_host:'https://www.tradingview.com'});
+  const fail=()=>{if(box.dataset.key!==key||box.querySelector('iframe'))return;const n=$('#lvnote');if(n)n.innerHTML=`The live chart could not load. Check your connection or ad blocker, or <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">open it in TradingView</a>.`};
+  sc.onerror=fail;wrap.appendChild(sc);box.appendChild(wrap);
+  $('#lvnote').textContent='Loading the live chart…';
+  setTimeout(()=>{if(box.dataset.key!==key)return;if(box.querySelector('iframe')){const n=$('#lvnote');if(n)n.textContent='Chart from TradingView: the currency index against a basket of other currencies.'}else fail()},9000);
+}
+function patchCharts(h){const t=document.createElement('template');t.innerHTML=h;['fxSec','chRest'].forEach(id=>{const n=t.content.querySelector('#'+id),o=$('#'+id);if(n&&o)o.innerHTML=n.innerHTML})}
+document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='lvd'){S.lv={...(S.lv||{}),open:e.target.open};save();if(e.target.open)loadLive()}},true);
+document.addEventListener('change',e=>{const id=e.target.id;if(id==='lv_cur'||id==='lv_iv'){S.lv={cur:$('#lv_cur').value,iv:$('#lv_iv').value,open:true};save();loadLive()}});
 function vCh(){
   const tv=s=>`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(TVS[s]||'FX:'+s)}`;
-  return `<h2>Charts</h2>${strengthCard()}${directionCard()}<div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
+  return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div id="liveSec">${liveShell()}</div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
   <div class="card"><b>${LBL[chartSym]||chartSym}</b><div class="links"><a href="${tv(chartSym)}" target="_blank" rel="noopener">Open in TradingView</a></div>
   <p class="muted">Tip: on a chart, press the camera icon, copy the image link or save the snapshot, then attach it to a trade.</p></div>
-  <div class="note">Live TradingView charts can't be embedded inside this hosted page (its security rules block TradingView's script). The button opens the chart in a new tab or the TradingView app. For a fully embedded chart, run this file on your own site, where TradingView's free widget works.</div>`;
+  <div class="note">The live charts above load from TradingView, so they need an internet connection. The pair buttons open a full TradingView chart in a new tab or in the app.</div></div></div>`;
 }
 let fmo=null;
 const RSL={good:'▲ Good',flat:'● Neutral',bad:'▼ Bad'};
@@ -1037,7 +1068,7 @@ setInterval(()=>{if(user&&!document.hidden&&tab==='ch'&&Date.now()-fxAt>55*60*10
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty)push();});
 addEventListener('pagehide',()=>{if(dirty)push()});
 addEventListener('online',()=>{if(dirty)push()});
-$('#theme').onclick=()=>{const r=document.documentElement,d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark'};
+$('#theme').onclick=()=>{const r=document.documentElement,d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark';loadLive()};
 $('#theme2').onclick=$('#theme').onclick;
 load();render();
 </script></body></html>
