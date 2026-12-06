@@ -657,12 +657,12 @@ function directionCard(){
   ${hourly?'':'<div class="muted" style="font-size:12px;margin-top:6px">1H and 4H appear once hourly data is on (see Get hourly updates above). D1 comes from daily central bank rates.</div>'}
   <div class="muted" style="font-size:12px;margin-top:6px">Bull: price and the 20 average are above the 50 average. Bear is the opposite. Flat is anything else. A trend filter, not a forecast. Updated ${when} ${tzName()}, about every hour while the market is open.${fxd.closed?' Market closed, so this is Friday’s close.':''}</div></div>`;
 }
-const LV=[['USD','TVC:DXY','US Dollar (DXY)'],['EUR','TVC:EXY','Euro (EXY)'],['GBP','TVC:BXY','Pound (BXY)'],['JPY','TVC:JXY','Yen (JXY)'],['AUD','TVC:AXY','Aus Dollar (AXY)'],['CAD','TVC:CXY','Can Dollar (CXY)'],['CHF','TVC:SXY','Franc (SXY)'],['NZD','TVC:ZXY','NZ Dollar (ZXY)']];
+const LV=[['EURUSD','FX:EURUSD','EUR/USD','Majors'],['GBPUSD','FX:GBPUSD','GBP/USD','Majors'],['USDJPY','FX:USDJPY','USD/JPY','Majors'],['USDCHF','FX:USDCHF','USD/CHF','Majors'],['AUDUSD','FX:AUDUSD','AUD/USD','Majors'],['USDCAD','FX:USDCAD','USD/CAD','Majors'],['NZDUSD','FX:NZDUSD','NZD/USD','Majors'],['EURGBP','FX:EURGBP','EUR/GBP','Crosses'],['EURJPY','FX:EURJPY','EUR/JPY','Crosses'],['GBPJPY','FX:GBPJPY','GBP/JPY','Crosses'],['AUDJPY','FX:AUDJPY','AUD/JPY','Crosses'],['EURCHF','FX:EURCHF','EUR/CHF','Crosses'],['CHFJPY','FX:CHFJPY','CHF/JPY','Crosses']];
 const LVI=[['15','15 minutes'],['60','1 hour'],['240','4 hours'],['D','1 day']];
 function liveShell(){
-  const c=S.lv||{},cur=LV.some(x=>x[0]===c.cur)?c.cur:'USD',iv=LVI.some(x=>x[0]===c.iv)?c.iv:'60';
-  return `<div class="card"><details id="lvd" ${c.open?'open':''}><summary><b>Live charts</b> <span class="muted" style="font-size:13px">pick any major currency</span></summary>
-  <div class="two" style="margin-top:8px"><label>Currency<select id="lv_cur">${LV.map(([k,,n])=>`<option value="${k}" ${k===cur?'selected':''}>${k} · ${n}</option>`).join('')}</select></label><label>Timeframe<select id="lv_iv">${LVI.map(([k,n])=>`<option value="${k}" ${k===iv?'selected':''}>${n}</option>`).join('')}</select></label></div>
+  const c=S.lv||{},cur=LV.some(x=>x[0]===c.cur)?c.cur:'EURUSD',iv=LVI.some(x=>x[0]===c.iv)?c.iv:'60';
+  return `<div class="card"><details id="lvd" ${c.open?'open':''}><summary><b>Live charts</b> <span class="muted" style="font-size:13px">major currency pairs</span></summary>
+  <div class="two" style="margin-top:8px"><label>Pair<select id="lv_cur">${['Majors','Crosses'].map(g=>`<optgroup label="${g}">${LV.filter(x=>x[3]===g).map(([k,,n])=>`<option value="${k}" ${k===cur?'selected':''}>${n}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Timeframe<select id="lv_iv">${LVI.map(([k,n])=>`<option value="${k}" ${k===iv?'selected':''}>${n}</option>`).join('')}</select></label></div>
   <div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div></details></div>`;
 }
 function themeNow(){const r=document.documentElement;return r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light'}
@@ -678,7 +678,7 @@ function loadLive(){
   const fail=()=>{if(box.dataset.key!==key||box.querySelector('iframe'))return;const n=$('#lvnote');if(n)n.innerHTML=`The live chart could not load. Check your connection or ad blocker, or <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">open it in TradingView</a>.`};
   sc.onerror=fail;wrap.appendChild(sc);box.appendChild(wrap);
   $('#lvnote').textContent='Loading the live chart…';
-  setTimeout(()=>{if(box.dataset.key!==key)return;if(box.querySelector('iframe')){const n=$('#lvnote');if(n)n.textContent='Chart from TradingView: the currency index against a basket of other currencies.'}else fail()},9000);
+  setTimeout(()=>{if(box.dataset.key!==key)return;if(box.querySelector('iframe')){const n=$('#lvnote');if(n)n.textContent='Live forex price chart from TradingView.'}else fail()},9000);
 }
 function patchCharts(h){const t=document.createElement('template');t.innerHTML=h;['fxSec','chRest'].forEach(id=>{const n=t.content.querySelector('#'+id),o=$('#'+id);if(n&&o)o.innerHTML=n.innerHTML})}
 document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='lvd'){S.lv={...(S.lv||{}),open:e.target.open};save();if(e.target.open)loadLive()}},true);
