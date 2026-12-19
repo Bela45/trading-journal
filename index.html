@@ -87,6 +87,8 @@ dialog .row{flex-wrap:wrap;gap:8px}dialog .row>span{display:flex;gap:8px;flex-wr
 .fxr{display:grid;grid-template-columns:38px 1fr 62px 52px;align-items:center;gap:8px;font-size:14px}
 .fxt{position:relative;height:12px;background:var(--bg);border-radius:6px;overflow:hidden}.fxt:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
 .fxt i{position:absolute;top:0;bottom:0}.fxp{background:var(--win)}.fxn{background:var(--loss)}
+.cotbar{position:relative;height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin-top:6px}.cotbar i{position:absolute;top:0;bottom:0;left:0;background:var(--accent,#2563eb)}
+.ctag{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:10px;border:1px solid var(--line)}.ctag.b{color:var(--win);border-color:var(--win)}.ctag.s{color:var(--loss);border-color:var(--loss)}
 .fxr span{text-align:right;font-weight:600}.fxr small{font-size:11px}
 .dtab td,.dtab th{text-align:center}.dtab td:first-child,.dtab th:first-child{text-align:left}
 .dch{display:inline-block;padding:2px 7px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
@@ -216,10 +218,10 @@ const cls=n=>n>0?'win':n<0?'loss':'';
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
 
 function render(){gate();
-  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
-  const html=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
+  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
+  const html=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
-  paintAcct();maybeFx();if(tab==='ch')loadLive();
+  paintAcct();maybeFx();maybeCot();if(tab==='ch')loadLive();
 }
 const pc=(n,d=1)=>(n>=0?'+':'−')+Math.abs(n).toFixed(d)+'%';
 function stats(list){const w=list.filter(t=>t.pnl>0).length,l=list.filter(t=>t.pnl<0).length,n=list.length,p=sum(list);
@@ -649,6 +651,57 @@ async function fetchFx(){
   fxBusy=false;if(tab==='ch')render();
 }
 function maybeFx(){if(user&&tab==='ch'&&!fxBusy&&Date.now()-fxAt>10*60*1000)fetchFx()}
+
+let cotd=null,cotErr='',cotAt=0,cotBusy=false;
+async function fetchCot(){
+  if(!user||cotBusy)return;cotBusy=true;
+  try{cotd=await api('/functions/v1/cot',{method:'POST',body:'{}'},true);cotErr='';cotAt=Date.now()}
+  catch(x){cotErr=isNet(x)?'Cannot reach the COT service. Check your connection.':x.status===401?'Please sign in again.':(x.message||'The COT report is unavailable right now.');cotAt=Date.now()-25*60*1000}
+  cotBusy=false;if(tab==='cot')render();
+}
+function maybeCot(){if(user&&tab==='cot'&&!cotBusy&&Date.now()-cotAt>30*60*1000)fetchCot()}
+function cotView(items){
+  const fx=['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD'].filter(k=>items[k]);
+  const rank=[...fx].sort((a,b)=>items[b].score-items[a].score);
+  const out={rank};
+  const pairs=[];
+  for(const p of FXP){const b=p.slice(0,3),q=p.slice(3);if(!items[b]||!items[q])continue;
+    const d=items[b].score-items[q].score;pairs.push({pair:p,act:d>=0?'Buy':'Sell',d:Math.abs(d),b,q})}
+  out.pairs=pairs.filter(x=>x.d>=0.4).sort((a,b)=>b.d-a.d).slice(0,5);
+  return out;
+}
+const fmN=n=>(n<0?'−':'+')+Math.abs(Math.round(n)).toLocaleString('en');
+function cotCard(k,it){
+  const tag=it.bias==='bullish'?'<span class="ctag b">Bullish</span>':it.bias==='bearish'?'<span class="ctag s">Bearish</span>':'<span class="ctag">Neutral</span>';
+  return `<div class="card"><div class="row"><b>${esc(it.name)}</b>${tag}</div>
+  <div class="row" style="margin-top:4px"><span class="muted">Net position</span><b class="${cls(it.net)}">${fmN(it.net)}</b></div>
+  <div class="row"><span class="muted">Change this week</span><b class="${cls(it.chg)}">${fmN(it.chg)}</b></div>
+  <div class="row"><span class="muted">Position vs last year</span><b>${it.idx}/100</b></div>
+  <div class="cotbar" role="img" aria-label="Position ${it.idx} out of 100 compared with the past year"><i style="width:${it.idx}%"></i></div>
+  ${it.crowded?`<div class="muted" style="font-size:12px;margin-top:4px">Positioning is ${it.crowded}. Trends can reverse from extremes, so be careful chasing it.</div>`:''}</div>`;
+}
+function vCot(){
+  const head=`<div class="bar"><h2>COT report</h2><button data-cotr="1">Refresh</button></div>`;
+  if(!user)return head+`<div class="card"><p class="muted" style="margin:0">Sign in to see the latest Commitments of Traders report.</p></div>`;
+  if(!cotd)return head+`<div class="card"><p class="muted" style="margin:0">${cotErr?esc(cotErr):'Loading the latest COT report…'}</p></div>`;
+  const it=cotd.items||{},v=cotView(it),dt=cotd.date?new Date(cotd.date+'T12:00:00Z').toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'';
+  const mx=Math.max(...v.rank.map(c=>Math.abs(it[c].score)),0.0001);
+  const rows=v.rank.map((c,i)=>{const x=it[c].score,pw=Math.abs(x)/mx*50,t=i<2?'Strong':i>=v.rank.length-2?'Weak':'';
+    return `<div class="fxr"><b>${c}</b><div class="fxt"><i class="${x>=0?'fxp':'fxn'}" style="${x>=0?'left':'right'}:50%;width:${pw.toFixed(1)}%"></i></div><span class="${x>0?'win':x<0?'loss':''}">${x>0?'+':x<0?'−':''}${Math.abs(x).toFixed(2)}</span><small class="muted">${t}</small></div>`}).join('');
+  const strong=v.rank.slice(0,2),weak=v.rank.slice(-2).reverse();
+  const recs=v.pairs.map(x=>`<div class="row" style="padding:3px 0"><b>${x.act} ${x.pair}</b><span class="muted">${x.act==='Buy'?x.b+' strong, '+x.q+' weak':x.q+' strong, '+x.b+' weak'}</span></div>`).join('')||'<p class="muted" style="margin:0">No pair has a clear gap between a strong and a weak currency this week. Waiting is also a position.</p>';
+  const cm=(k,label)=>{const x=it[k];if(!x)return '';const a=x.bias==='bullish'?'Leaning bullish: buy dips rather than chase highs.':x.bias==='bearish'?'Leaning bearish: look for sells or stay out of new longs.':'No clear lean: wait for price to confirm.';return `<div class="row" style="padding:3px 0"><b>${label}</b><span class="muted" style="text-align:right">${a}</span></div>`};
+  return head+`<div class="card"><div class="muted" style="font-size:13px">Positions as of <b>${dt}</b> (published Friday). It updates by itself every Saturday night${cotd.stale?'. The latest check failed, so this is the previous report':''}.</div></div>
+  <div class="card"><b>Strong and weak for the coming week</b><div class="fx" style="margin-top:8px">${rows}</div>
+  <p style="margin:8px 0 0"><span class="win"><b>Strong:</b> ${strong.join(', ')}</span> · <span class="loss"><b>Weak:</b> ${weak.join(', ')}</span></p>
+  <p class="muted" style="font-size:12px;margin:6px 0 0">Score runs from −1 (weak) to +1 (strong). It combines where big speculators are positioned compared with the past year and how that changed this week.</p></div>
+  <div class="card"><b>Ideas for the week</b><div style="margin-top:6px">${recs}</div>
+  <div style="margin-top:6px;border-top:1px solid var(--line);padding-top:4px">${cm('XAU','Gold')}${cm('US30','US30')}</div>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">These are ideas from positioning only, not advice. Positions are as of Tuesday, so check your own chart, news and risk limits before entering.</p></div>
+  ${['XAU','US30'].filter(k=>it[k]).map(k=>cotCard(k,it[k])).join('')}
+  <h3 style="margin:14px 0 6px">Currencies</h3>${v.rank.map(k=>cotCard(k,it[k])).join('')}
+  <p class="muted" style="font-size:12px">Source: CFTC Commitments of Traders, large speculators (non-commercial). The US dollar uses the dollar index. It is the only public positioning data, so the figures come from the futures market, but they are shown here as the currency, Gold or US30 itself.</p>`;
+}
 function strengthCard(){
   const head=`<div class="row"><b>Currency strength</b><button data-fxr="1">Refresh</button></div>`;
   if(!user)return `<div class="card">${head}<p class="muted" style="margin:6px 0 0">Sign in to see which major currencies are strong and weak.</p></div>`;
@@ -828,7 +881,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -838,6 +891,7 @@ document.addEventListener('click',e=>{
   else if(D.gu){useActual()}
   else if(D.gcsv){downloadSheet();return}
   else if(D.fxr){fxAt=0;fetchFx()}
+  else if(D.cotr){cotAt=0;fetchCot()}
   else if(D.fxw){fxw=D.fxw}
   else if(D.reset)return openReset();
   else if(D.ac){S.acct=D.ac;save()}
