@@ -11,6 +11,13 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*:before,*:after{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'IBM Plex Sans',system-ui,sans-serif}
 main{max-width:760px;margin:0 auto;padding:12px 12px 90px}
+body[data-tab=ch] main{max-width:1180px}
+.lvgrid{display:grid;gap:0}@media(min-width:900px){.lvgrid{grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr);gap:12px;align-items:start}}
+.card.gt{background:#0e1627;color:#e8eefc;border-color:#25324d}.gt .bar button{background:#16213a;color:#cfd9ef;border:1px solid #2a3a5c}.gt .muted{color:#9fb0d0}.gt .gb{font-size:30px;font-weight:800;letter-spacing:.02em;line-height:1}.gt .gb.up{color:#34d399}.gt .gb.dn{color:#f87171}.gt .gb.fl{color:#fbbf24}
+.gt .gbar{height:8px;border-radius:4px;background:#1c2842;overflow:hidden;margin:6px 0}.gt .gbar i{display:block;height:100%;background:#60a5fa}
+.gt .gtf{display:flex;gap:6px;margin:8px 0}.gt .gtf button{flex:1;background:#16213a;color:#cfd9ef;border:1px solid #2a3a5c;border-radius:8px;padding:6px 0;font-weight:700}.gt .gtf button.on{background:#2b5cff;border-color:#2b5cff;color:#fff}
+.gt .gr{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #1e2a45;font-size:14px}.gt ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;line-height:1.45;color:#cfd9ef}
+.gt svg{display:block;width:100%;height:54px}.gt .gl{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.gt .gl button{background:#16213a;color:#cfd9ef;border:1px solid #2a3a5c;border-radius:8px;padding:6px 10px}
 h1{font-size:20px;margin:6px 0 12px;font-weight:600}
 h2{font-size:15px;margin:16px 0 8px;font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
@@ -580,11 +587,11 @@ const moneyC=n=>{const a=Math.abs(n);return (n>=0?'+':'−')+'$'+(a>=1000?(a/100
 const cls=n=>n>0?'win':n<0?'loss':'';
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
 
-function render(){gate();
+function render(){gate();document.body.dataset.tab=tab;
   $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
   const html=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
-  paintAcct();maybeFx();maybeCot();if(tab==='ch')loadLive();
+  paintAcct();maybeFx();maybeCot();maybeGold();if(tab==='ch')loadLive();
 }
 const pc=(n,d=1)=>(n>=0?'+':'−')+Math.abs(n).toFixed(d)+'%';
 function stats(list){const w=list.filter(t=>t.pnl>0).length,l=list.filter(t=>t.pnl<0).length,n=list.length,p=sum(list);
@@ -1065,6 +1072,49 @@ function vCot(){
   <h3 style="margin:14px 0 6px">Currencies</h3>${v.rank.map(k=>cotCard(k,it[k])).join('')}
   <p class="muted" style="font-size:12px">Source: CFTC Commitments of Traders, large speculators (non-commercial). The US dollar uses the dollar index. It is the only public positioning data, so the figures come from the futures market, but they are shown here as the currency, Gold or US30 itself.</p>`;
 }
+
+let gb=null,gbErr='',gbAt=0,gbBusy=false,gbTf='all';
+async function fetchGold(){
+  if(!user||gbBusy)return;gbBusy=true;
+  try{const r=await api('/functions/v1/gold-bias',{method:'POST',body:'{}'},true);if(!r||!r.tf||!r.tf['4h']||!r.levels)throw new Error('Gold data is unavailable right now.');gb=r;gbErr='';gbAt=Date.now()}
+  catch(x){gbErr=isNet(x)?'Cannot reach the server. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Gold data is unavailable right now.');gbAt=Date.now()-5*60*1000}
+  gbBusy=false;if(tab==='ch')render();
+}
+function maybeGold(){if(user&&tab==='ch'&&!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold()}
+setInterval(()=>{if(!document.hidden)maybeGold()},60000);
+function spark(a,color){
+  if(!a||a.length<2)return '';const mn=Math.min(...a),mx=Math.max(...a),r=mx-mn||1;
+  const pts=a.map((v,i)=>`${(i/(a.length-1)*300).toFixed(1)},${(50-(v-mn)/r*46-2).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`;
+}
+function goldCard(){
+  const head=`<div class="bar"><b>Gold bias terminal</b><button data-gref="1" aria-label="Refresh">↻</button></div>`;
+  let body;
+  if(!user)body='<p class="muted" style="margin:0">Sign in to see the gold bias.</p>';
+  else if(!gb)body=`<p class="muted" style="margin:0">${gbErr?esc(gbErr):'Reading the gold and dollar charts…'}</p>`;
+  else{
+    const v=gbTf==='all'?{bias:gb.bias,score:gb.score}:gb.tf[gbTf],lab=v.bias,cls2=lab==='bullish'?'up':lab==='bearish'?'dn':'fl';
+    const conv=Math.min(90,Math.round(Math.min(95,Math.abs(v.score)/0.6*100)));
+    const tf=gbTf==='all'?gb.tf['4h']:gb.tf[gbTf],L=gb.levels||{},closed=gb.lastBar&&Date.now()-Date.parse(gb.lastBar)>3*3600*1000;
+    const ago=gb.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(gb.updated_at))/60000)):0;
+    const tr=t=>t==='bull'?'Up':t==='bear'?'Down':'Flat';
+    const cot=gb.cot?`<div class="gr"><span class="muted">Big-trader positions (COT)</span><b>${esc(gb.cot.bias)}</b></div>`:'';
+    body=`<div class="gtf" role="tablist">${[['all','Combined'],['1h','1H'],['4h','4H']].map(([k,n])=>`<button class="${gbTf===k?'on':''}" data-gtf="${k}">${n}</button>`).join('')}</div>
+    <div class="row" style="align-items:flex-end"><div><div class="muted" style="font-size:12px">Directional bias</div><div class="gb ${cls2}">${lab.toUpperCase()}</div></div><div style="text-align:right"><div class="muted" style="font-size:12px">Signal strength</div><b style="font-size:20px">${lab==='neutral'?'–':conv+'%'}</b></div></div>
+    <div class="gbar" aria-hidden="true"><i style="width:${lab==='neutral'?8:conv}%"></i></div>
+    ${gbTf==='all'?`<div class="muted" style="font-size:13px">${gb.aligned?'1H and 4H agree.':'1H and 4H do not fully agree. The 4H counts more.'}</div>`:''}
+    <div class="gr"><span>Gold</span><b>${tr(tf.gold.trend)} · RSI ${tf.gold.rsi}</b></div>
+    <div class="gr"><span>Dollar index (DXY) ${gb.dxyLevel}</span><b>${tr(tf.dxy.trend)} · RSI ${tf.dxy.rsi}</b></div>${cot}
+    <div class="row" style="gap:10px;margin-top:6px"><div style="flex:1"><div class="muted" style="font-size:12px">Gold, last 60 hours</div>${spark(gb.spark&&gb.spark.gold,'#fbbf24')}</div><div style="flex:1"><div class="muted" style="font-size:12px">Dollar index</div>${spark(gb.spark&&gb.spark.dxy,'#60a5fa')}</div></div>
+    <ul>${(gb.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join('')}</ul>
+    <div class="gr" style="margin-top:8px"><span class="muted">Price</span><b>${L.price}</b></div>
+    <div class="gr"><span class="muted">Support / resistance (4H)</span><b>${L.support} / ${L.resistance}</b></div>
+    ${L.flip?`<div class="gr"><span class="muted">Idea is wrong if price ${gb.bias==='bullish'?'falls below':'rises above'}</span><b>${L.flip}</b></div><div class="gr"><span class="muted">First target (1.5 × 4H range)</span><b>${L.target}</b></div>`:'<div class="muted" style="font-size:13px;margin-top:6px">No clear direction. Waiting for the 4H chart to pick a side is a valid choice.</div>'}
+    <div class="gl"><button data-ggo="1">Show gold chart</button></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'Market is closed, so this reads the last prices of the week. ':''}Updated ${ago<1?'just now':ago+' min ago'}${gb.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on gold and the dollar index. The price feed is ${gb.sources&&gb.sources.gold==='GC=F'?'COMEX gold futures, so levels can differ a few dollars from your broker\'s XAUUSD':'spot gold'}. It is a bias to help your plan, not a guaranteed signal and not financial advice.</p>`;
+  }
+  return `<div class="card gt">${head}${body}</div>`;
+}
 function strengthCard(){
   const head=`<div class="row"><b>Currency strength</b><button data-fxr="1">Refresh</button></div>`;
   if(!user)return `<div class="card">${head}<p class="muted" style="margin:6px 0 0">Sign in to see which major currencies are strong and weak.</p></div>`;
@@ -1101,7 +1151,7 @@ function directionCard(){
   ${hourly?'':'<div class="muted" style="font-size:12px;margin-top:6px">1H and 4H appear once hourly data is on (see Get hourly updates above). D1 comes from daily central bank rates.</div>'}
   <div class="muted" style="font-size:12px;margin-top:6px">Bull: price and the 20 average are above the 50 average. Bear is the opposite. Flat is anything else. A trend filter, not a forecast. Updated ${when} ${tzName()}, about every hour while the market is open.${fxd.closed?' Market closed, so this is Friday’s close.':''}</div></div>`;
 }
-const LV=[['EURUSD','FX:EURUSD','EUR/USD','Majors'],['GBPUSD','FX:GBPUSD','GBP/USD','Majors'],['USDJPY','FX:USDJPY','USD/JPY','Majors'],['USDCHF','FX:USDCHF','USD/CHF','Majors'],['AUDUSD','FX:AUDUSD','AUD/USD','Majors'],['USDCAD','FX:USDCAD','USD/CAD','Majors'],['NZDUSD','FX:NZDUSD','NZD/USD','Majors'],['EURGBP','FX:EURGBP','EUR/GBP','Crosses'],['EURJPY','FX:EURJPY','EUR/JPY','Crosses'],['GBPJPY','FX:GBPJPY','GBP/JPY','Crosses'],['AUDJPY','FX:AUDJPY','AUD/JPY','Crosses'],['EURCHF','FX:EURCHF','EUR/CHF','Crosses'],['CHFJPY','FX:CHFJPY','CHF/JPY','Crosses']];
+const LV=[['EURUSD','FX:EURUSD','EUR/USD','Majors'],['GBPUSD','FX:GBPUSD','GBP/USD','Majors'],['USDJPY','FX:USDJPY','USD/JPY','Majors'],['USDCHF','FX:USDCHF','USD/CHF','Majors'],['AUDUSD','FX:AUDUSD','AUD/USD','Majors'],['USDCAD','FX:USDCAD','USD/CAD','Majors'],['NZDUSD','FX:NZDUSD','NZD/USD','Majors'],['EURGBP','FX:EURGBP','EUR/GBP','Crosses'],['EURJPY','FX:EURJPY','EUR/JPY','Crosses'],['GBPJPY','FX:GBPJPY','GBP/JPY','Crosses'],['AUDJPY','FX:AUDJPY','AUD/JPY','Crosses'],['EURCHF','FX:EURCHF','EUR/CHF','Crosses'],['CHFJPY','FX:CHFJPY','CHF/JPY','Crosses'],['XAUUSD','OANDA:XAUUSD','Gold (XAU/USD)','Metals']];
 const LVI=[['15','15 minutes'],['60','1 hour'],['240','4 hours'],['D','1 day']];
 const IND=[['rsi','RSI','RSI@tv-basicstudies'],['macd','MACD','MACD@tv-basicstudies'],['bb','Bollinger Bands','BB@tv-basicstudies'],['stoch','Stochastic','Stochastic@tv-basicstudies'],['srsi','Stochastic RSI','StochasticRSI@tv-basicstudies'],['atr','ATR','ATR@tv-basicstudies'],['ichi','Ichimoku Cloud','IchimokuCloud@tv-basicstudies'],['roc','ROC','ROC@tv-basicstudies']];
 function lens(t){return [...new Set(String(t||'').split(/[,\s]+/).map(x=>parseInt(x,10)).filter(n=>n>=2&&n<=500))].slice(0,4)}
@@ -1115,7 +1165,7 @@ const indCount=c=>studiesFor(c||{}).length;
 function liveShell(){
   const c=S.lv||{},cur=LV.some(x=>x[0]===c.cur)?c.cur:'EURUSD',iv=LVI.some(x=>x[0]===c.iv)?c.iv:'60';
   return `<div class="card"><details id="lvd" ${c.open?'open':''}><summary><b>Live charts</b> <span class="muted" style="font-size:13px">major currency pairs</span></summary>
-  <div class="two" style="margin-top:8px"><label>Pair<select id="lv_cur">${['Majors','Crosses'].map(g=>`<optgroup label="${g}">${LV.filter(x=>x[3]===g).map(([k,,n])=>`<option value="${k}" ${k===cur?'selected':''}>${n}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Timeframe<select id="lv_iv">${LVI.map(([k,n])=>`<option value="${k}" ${k===iv?'selected':''}>${n}</option>`).join('')}</select></label></div>
+  <div class="two" style="margin-top:8px"><label>Pair<select id="lv_cur">${['Majors','Crosses','Metals'].map(g=>`<optgroup label="${g}">${LV.filter(x=>x[3]===g).map(([k,,n])=>`<option value="${k}" ${k===cur?'selected':''}>${n}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Timeframe<select id="lv_iv">${LVI.map(([k,n])=>`<option value="${k}" ${k===iv?'selected':''}>${n}</option>`).join('')}</select></label></div>
   <details id="lvi" style="margin-top:8px"><summary class="muted" id="lvis" style="cursor:pointer;font-size:14px">Indicators${indCount(c)?` (${indCount(c)} saved)`:''}</summary>
   <div class="indg">${IND.map(([k,n])=>`<label class="ick"><input type="checkbox" data-ind="${k}" ${(c.st||[]).includes(k)?'checked':''}> ${n}</label>`).join('')}</div>
   <div class="two"><label>Moving averages (SMA)<input id="lv_sma" value="${esc(c.sma||'')}" placeholder="e.g. 50, 200" inputmode="numeric"></label><label>Moving averages (EMA)<input id="lv_ema" value="${esc(c.ema||'')}" placeholder="e.g. 20" inputmode="numeric"></label></div>
@@ -1138,7 +1188,7 @@ function loadLive(){
   $('#lvnote').textContent='Loading the live chart…';
   setTimeout(()=>{if(box.dataset.key!==key)return;if(box.querySelector('iframe')){const n=$('#lvnote');if(n)n.textContent='Live forex price chart from TradingView.'}else fail()},9000);
 }
-function patchCharts(h){const t=document.createElement('template');t.innerHTML=h;['fxSec','chRest'].forEach(id=>{const n=t.content.querySelector('#'+id),o=$('#'+id);if(n&&o)o.innerHTML=n.innerHTML})}
+function patchCharts(h){const t=document.createElement('template');t.innerHTML=h;['fxSec','chRest','goldSec'].forEach(id=>{const n=t.content.querySelector('#'+id),o=$('#'+id);if(n&&o)o.innerHTML=n.innerHTML})}
 document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='lvd'){S.lv={...(S.lv||{}),open:e.target.open};save();if(e.target.open)loadLive()}},true);
 function indUi(){const n=indCount(S.lv),e=$('#lvis');if(e)e.textContent='Indicators'+(n?` (${n} saved)`:'')}
 document.addEventListener('change',e=>{
@@ -1150,7 +1200,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{if(e.target.id!=='lv_reset')return;S.lv={...(S.lv||{}),st:[],sma:'',ema:''};document.querySelectorAll('[data-ind]').forEach(x=>x.checked=false);$('#lv_sma').value='';$('#lv_ema').value='';save();indUi();loadLive()});
 function vCh(){
   const tv=s=>`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(TVS[s]||'FX:'+s)}`;
-  return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div id="liveSec">${liveShell()}</div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
+  return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div class="lvgrid"><div id="liveSec">${liveShell()}</div><div id="goldSec">${goldCard()}</div></div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
   <div class="card"><b>${LBL[chartSym]||chartSym}</b><div class="links"><a href="${tv(chartSym)}" target="_blank" rel="noopener">Open in TradingView</a></div>
   <p class="muted">Tip: on a chart, press the camera icon, copy the image link or save the snapshot, then attach it to a trade.</p></div>
   <div class="note">The live charts above load from TradingView, so they need an internet connection. The pair buttons open a full TradingView chart in a new tab or in the app.</div></div></div>`;
@@ -1244,7 +1294,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-gtf],[data-gref],[data-ggo],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1255,6 +1305,9 @@ document.addEventListener('click',e=>{
   else if(D.gcsv){downloadSheet();return}
   else if(D.fxr){fxAt=0;fetchFx()}
   else if(D.cotr){cotAt=0;fetchCot()}
+  else if(D.gtf){gbTf=D.gtf;render()}
+  else if(D.gref){gbAt=0;fetchGold()}
+  else if(D.ggo){S.lv={...(S.lv||{}),cur:'XAUUSD',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='XAUUSD';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
   else if(D.fxw){fxw=D.fxw}
   else if(D.reset)return openReset();
   else if(D.ac){S.acct=D.ac;save()}
@@ -1494,8 +1547,10 @@ const MT5PY=[
 "",
 "Quick start",
 "-----------",
-"1. In the website open Journal -> \"Auto-sync from MT5\" -> \"Create sync key\". Copy the key.",
-"2. Save this file, open a terminal in its folder and run:",
+"1. In the website open Journal -> \"Auto-sync from MT5\", type your MT5 login and server, tap",
+"   \"Create key\" and download the ready-to-run script. It already contains your key and login,",
+"   so you can skip step 2 and go straight to step 3.",
+"2. (Manual way) Save this file, open a terminal in its folder and run:",
 "",
 "       python mt5_sync.py --setup",
 "",
@@ -1523,6 +1578,7 @@ const MT5PY=[
 "from datetime import datetime, timedelta, timezone",
 "",
 "DEFAULT_URL = \"https://fbmtvcdgdrfmpgstgtns.supabase.co/functions/v1/mt5-sync\"",
+"EMBEDDED = {}  # the website fills this in when you download the ready-to-run script",
 "CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"mt5_sync_config.json\")",
 "CURRENCIES = {\"USD\", \"EUR\", \"GBP\", \"JPY\", \"AUD\", \"NZD\", \"CAD\", \"CHF\", \"XAU\", \"XAG\", \"SEK\", \"NOK\", \"MXN\", \"ZAR\", \"SGD\", \"HKD\", \"TRY\", \"PLN\"}",
 "",
@@ -1627,7 +1683,7 @@ const MT5PY=[
 "",
 "",
 "def load_config():",
-"    cfg = {}",
+"    cfg = dict(EMBEDDED)",
 "    if os.path.exists(CONFIG_FILE):",
 "        with open(CONFIG_FILE, encoding=\"utf-8\") as f:",
 "            cfg = json.load(f)",
@@ -1722,7 +1778,9 @@ const MT5PY=[
 ""
 ].join("\n");
 async function mkApi(action){return api('/functions/v1/mt5-sync',{method:'POST',body:JSON.stringify({action})},true)}
-function mkDownload(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([MT5PY],{type:'text/x-python'}));a.download='mt5_sync.py';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function mkDownload(){const m=S.mt5||{},cfg={url:location.origin.startsWith('http')?undefined:undefined};const c={};if(mkKey)c.key=mkKey;if(m.login)c.login=String(m.login);if(m.server)c.server=m.server;
+  const src=Object.keys(c).length?MT5PY.replace('EMBEDDED = {}',()=>'EMBEDDED = '+JSON.stringify(c)):MT5PY;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([src],{type:'text/x-python'}));a.download='mt5_sync.py';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 let mkKey='';
 async function mkCopy(){try{await navigator.clipboard.writeText(mkKey);const b=$('[data-mkcp]');if(b)b.textContent='Copied ✓'}catch(e){const i=$('#mkkey');if(i){i.select();}}}
 async function openMk(msg){
@@ -1732,13 +1790,15 @@ async function openMk(msg){
   const when=st.last_used?new Date(st.last_used).toLocaleString('en',{timeZone:S.tz,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'';
   d.innerHTML=`<div><b>Auto-sync from MT5</b>
   <p style="margin:6px 0">A small Python script on the computer where MT5 runs sends your <b>closed trades</b> to this journal. Your MT5 password never leaves your computer.</p>
-  <ol style="margin:0 0 8px;padding-left:20px;font-size:14px;line-height:1.5"><li>Create a sync key below and copy it.</li><li>Download the script. It needs Windows, MT5 and <code>pip install MetaTrader5</code>.</li><li>Run <code>python mt5_sync.py --setup</code> and paste the key, then <code>python mt5_sync.py --loop 300</code> to keep syncing.</li></ol>
+  <ol style="margin:0 0 8px;padding-left:20px;font-size:14px;line-height:1.5"><li>Type your MT5 login and server, then tap <b>Create key</b>.</li><li>Tap <b>Download script</b>. It already has your key and login inside.</li><li>On the PC with MT5 (Windows) run <code>pip install MetaTrader5</code> once, then <code>python mt5_sync.py --loop 300</code>. It asks for your MT5 password and keeps syncing.</li></ol>
   ${st.has_key?`<p class="muted" style="font-size:13px;margin:0 0 8px">A key exists${when?` · last sync <b>${esc(when)}</b>${st.last_login?' · account '+esc(st.last_login):''} · ${st.total||0} trades added in total`:' · not used yet'}. Creating a new key stops the old one.</p>`:''}
+  <div class="two"><label style="margin-top:0">MT5 login number<input id="mklogin" inputmode="numeric" autocomplete="off" placeholder="e.g. 12345678" value="${esc((S.mt5||{}).login||'')}"></label><label style="margin-top:0">MT5 server<input id="mkserver" autocomplete="off" placeholder="e.g. FundedNext-Server" value="${esc((S.mt5||{}).server||'')}"></label></div><p class="muted" style="font-size:12px;margin:2px 0 8px">Not your password. The password is typed on your computer when the script starts, and is never saved or sent to this website.</p>
   <div id="mkout">${msg||''}</div>
-  <div class="row" style="flex-wrap:wrap;gap:8px"><button class="p" data-mkc="1">${st.has_key?'Create a new key':'Create sync key'}</button><button data-mkdl="1">Download script</button>${st.has_key?'<button data-mkr="1">Turn off</button>':''}<button data-close="1">Close</button></div></div>`;
+  <div class="row" style="flex-wrap:wrap;gap:8px"><button class="p" data-mkc="1">${st.has_key?'Create a new key':'Create key'}</button><button data-mkdl="1">Download script</button>${st.has_key?'<button data-mkr="1">Turn off</button>':''}<button data-close="1">Close</button></div></div>`;
 }
 async function mkCreate(){
-  const d=$('#dlg');let r;try{r=await mkApi('create')}catch(x){$('#mkout').innerHTML=`<p class="loss">${esc(x.message||'Could not create the key')}</p>`;return}
+  const d=$('#dlg');const lg=$('#mklogin'),sv=$('#mkserver');if(lg){S.mt5={login:lg.value.replace(/\D/g,'').slice(0,12),server:(sv.value||'').trim().slice(0,60)};save()}
+  let r;try{r=await mkApi('create')}catch(x){$('#mkout').innerHTML=`<p class="loss">${esc(x.message||'Could not create the key')}</p>`;return}
   mkKey=r.key;$('#mkout').innerHTML=`<label style="margin:0">Your sync key. It is shown only now. Keep it private, like a password.<input id="mkkey" readonly value="${esc(r.key)}" onfocus="this.select()"></label><div class="links" style="margin:4px 0 8px"><button data-mkcp="1">Copy key</button></div>`;
 }
 async function mkRevoke(){if(!confirm('Turn off auto-sync? The script will stop working until you create a new key.'))return;try{await mkApi('revoke')}catch(x){}openMk('<p class="win">Auto-sync is turned off.</p>')}
