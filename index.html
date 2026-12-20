@@ -2276,4 +2276,61 @@ addEventListener('online',()=>{if(dirty)push()});
 $('#theme').onclick=()=>{const r=document.documentElement,d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark';loadLive()};
 $('#theme2').onclick=$('#theme').onclick;
 load();render();
-</script></body></html>
+</script><!-- AI coworker: chat panel. Talks to the "coworker" Supabase Edge Function; no API key in the browser. -->
+<style>
+#cwb{position:fixed;right:14px;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:60;border:0;border-radius:24px;padding:10px 16px;background:var(--acc);color:#fff;font:600 14px 'IBM Plex Sans',system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+body:not([data-gate=app]) #cwb,body:not([data-gate=app]) #cwp{display:none}
+#cwp{position:fixed;right:14px;bottom:calc(112px + env(safe-area-inset-bottom,0px));z-index:61;width:380px;max-width:calc(100vw - 28px);height:540px;max-height:calc(100vh - 150px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden}
+#cwp[hidden]{display:none}
+#cwp .cwh{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);font-weight:600}
+#cwp .cwh button{background:none;border:0;color:var(--mute);font:inherit;font-size:13px;cursor:pointer;padding:4px 6px}
+#cwl{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+#cwl .m{max-width:88%;padding:8px 11px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#cwl .u{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:4px}
+#cwl .a{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+#cwl .e{align-self:center;color:var(--loss);font-size:13px}
+#cwl .t{align-self:flex-start;color:var(--mute);font-size:13px;font-style:italic}
+#cwl .sg{display:flex;flex-wrap:wrap;gap:6px}
+#cwl .sg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+#cwf{display:flex;border-top:1px solid var(--line)}
+#cwf textarea{flex:1;border:0;resize:none;height:50px;padding:10px 12px;background:var(--card);color:var(--ink);font:inherit;outline:none}
+#cwf button{border:0;background:var(--acc);color:#fff;padding:0 16px;font:inherit;font-weight:600;cursor:pointer}
+#cwf button:disabled{opacity:.5;cursor:default}
+</style>
+<button id="cwb" type="button" aria-controls="cwp" aria-expanded="false">Coworker</button>
+<div id="cwp" role="dialog" aria-label="Coworker" hidden>
+  <div class="cwh"><span>Coworker</span><span><button type="button" id="cwn">New chat</button><button type="button" id="cwx" aria-label="Close">✕</button></span></div>
+  <div id="cwl" aria-live="polite"></div>
+  <form id="cwf"><textarea id="cwi" placeholder="Ask about your trades…" aria-label="Message"></textarea><button id="cws" type="submit">Send</button></form>
+</div>
+<script>
+(()=>{
+  const KEY='tjcw',MAX=20,HELLO="Hi, I'm your coworker. I can see the trades in your journal. Ask me to review your week, find patterns, or help write a plan.";
+  const SUGG=['How did I do this month?','What are my best and worst pairs?','Do I trade better long or short?','Help me write a trading plan'];
+  const p=document.getElementById('cwp'),b=document.getElementById('cwb'),l=document.getElementById('cwl'),f=document.getElementById('cwf'),i=document.getElementById('cwi'),s=document.getElementById('cws');
+  let H=[];try{H=JSON.parse(sessionStorage.getItem(KEY)||'[]')}catch(e){}
+  const keep=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(H.slice(-MAX)))}catch(e){}};
+  const add=(t,c)=>{const d=document.createElement('div');d.className=c;d.textContent=t;l.appendChild(d);l.scrollTop=l.scrollHeight;return d};
+  function draw(){l.textContent='';add(HELLO,'m a');H.forEach(m=>add(m.content,'m '+(m.role==='user'?'u':'a')));
+    if(!H.length){const g=document.createElement('div');g.className='sg';SUGG.forEach(q=>{const x=document.createElement('button');x.type='button';x.textContent=q;x.addEventListener('click',()=>{i.value=q;ask()});g.appendChild(x)});l.appendChild(g)}}
+  function journal(){const t=(S.trades||[]).map(x=>({date:x.date,pair:x.pair,side:x.side,pnl:+x.pnl||0,notes:x.notes||''}));
+    let e=[];try{e=evs().map(x=>({date:x.date,time:x.time,cur:x.cur,title:x.title}))}catch(_){}
+    return{today:iso(new Date()),tz:S.tz,trades:t,events:e}}
+  async function ask(){const q=i.value.trim();if(!q||s.disabled)return;i.value='';
+    const g=l.querySelector('.sg');if(g)g.remove();
+    H.push({role:'user',content:q});keep();add(q,'m u');s.disabled=true;const w=add('Thinking…','t');
+    try{const r=await api('/functions/v1/coworker',{method:'POST',body:JSON.stringify({messages:H.slice(-MAX),journal:journal()})},true);
+      if(!r||typeof r.reply!=='string')throw new Error((r&&r.error)||'Something went wrong.');
+      H.push({role:'assistant',content:r.reply});keep();add(r.reply,'m a')}
+    catch(x){H.pop();keep();if(!i.value)i.value=q;add(x.status===401?'Please sign in again to use the coworker.':(x.message||'Could not reach the coworker. Try again.'),'e')}
+    finally{w.remove();s.disabled=false;i.focus()}}
+  const show=o=>{p.hidden=!o;b.setAttribute('aria-expanded',String(o));if(o){l.scrollTop=l.scrollHeight;i.focus()}};
+  b.addEventListener('click',()=>show(p.hidden));
+  document.getElementById('cwx').addEventListener('click',()=>show(false));
+  document.getElementById('cwn').addEventListener('click',()=>{H=[];keep();draw()});
+  f.addEventListener('submit',e=>{e.preventDefault();ask()});
+  i.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask()}});
+  draw();
+})();
+</script>
+</body></html>
