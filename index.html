@@ -1007,8 +1007,8 @@ function openCap(){
   $('#dlg').showModal();
   $('#cf').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),a=+f.get('amt');if(!a)return;(S.caps||(S.caps=[])).push({id:Date.now()+'',date:f.get('date'),amt:a,note:f.get('note')});save();$('#dlg').close();render()};
 }
-function vJr(){const l=[...S.trades].sort((a,b)=>b.date.localeCompare(a.date));return stats(S.trades)+syncCard()+`<div class="card"><div class="muted" style="margin-bottom:8px">Your capital and prop firm limits are in the Capital tab.</div>
-  <div class="links"><button data-mt5="1">Import trades (MT5, FundedNext, CSV, Excel)</button><button data-mk="1">Auto-sync from MT5</button></div>
+function vJr(){const l=[...S.trades].sort((a,b)=>b.date.localeCompare(a.date));return stats(S.trades)+syncCard()+tvList()+`<div class="card"><div class="muted" style="margin-bottom:8px">Your capital and prop firm limits are in the Capital tab.</div>
+  <div class="links"><button data-mt5="1">Import trades (MT5, FundedNext, CSV, Excel)</button><button data-mk="1">Auto-sync from MT5</button><button data-tvc="1">Connect TradingView</button></div>
   <p class="muted" style="margin:0;font-size:13px">Upload the file as it is: an MT5 report (History tab, right-click, Report, HTML or Open XML), or a CSV or Excel file from FundedNext or your broker. You see a preview first, and duplicates are skipped.</p></div>${notesList()}<div class="bar"><h2>All trades</h2><button class="p" data-add="1">Add trade</button></div>`+(l.map(tradeCard).join('')||'<p class="muted">Your journal is empty. Add your first trade.</p>')+`<div class="links"><button data-export="1">Export backup</button><button data-import="1">Import backup</button></div>`}
 let fxd=null,fxw='',fxErr='',fxAt=0,fxBusy=false;
 const FXL={'1h':'1 hour','4h':'4 hours','1d':'1 day','1w':'1 week','1m':'1 month'};
@@ -1368,7 +1368,7 @@ document.addEventListener('click',e=>{if(e.target.id!=='lv_reset')return;S.lv={.
 function vCh(){
   const tv=s=>`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(TVS[s]||'FX:'+s)}`;
   return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div class="lvgrid"><div id="liveSec">${liveShell()}</div><div id="goldSec">${goldCard()}</div></div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
-  <div class="card"><b>${LBL[chartSym]||chartSym}</b><div class="links"><a href="${tv(chartSym)}" target="_blank" rel="noopener">Open in TradingView</a></div>
+  <div class="card"><b>${LBL[chartSym]||chartSym}</b><div class="links"><a href="${tv(chartSym)}" target="_blank" rel="noopener">Open in TradingView</a>${tvLayoutOk(S.tvLayout)?`<a href="${esc(S.tvLayout)}" target="_blank" rel="noopener">Open my TradingView layout</a>`:''}</div>
   <p class="muted">Tip: on a chart, press the camera icon, copy the image link or save the snapshot, then attach it to a trade.</p></div>
   <div class="note">The live charts above load from TradingView, so they need an internet connection. The pair buttons open a full TradingView chart in a new tab or in the app.</div></div></div>`;
 }
@@ -1461,7 +1461,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1496,6 +1496,12 @@ document.addEventListener('click',e=>{
   else if(D.m)cur=new Date(cur.getFullYear(),cur.getMonth()+ +D.m,1);
   else if(D.mt5)return importMT5();
   else if(D.mk)return openMk();
+  else if(D.tvc)return openTv();
+  else if(D.tvk)return tvCreate();
+  else if(D.tvr)return tvRevoke();
+  else if(D.tvl)return tvSaveLayout();
+  else if(D.tvcp)return tvCopy(D.tvcp,t);
+  else if(D.tvdel){tomb(D.tvdel);S.tvl=(S.tvl||[]).filter(x=>x.id!==D.tvdel);save();render()}
   else if(D.mkc)return mkCreate();
   else if(D.mkr)return mkRevoke();
   else if(D.mkdl)return mkDownload();
@@ -1946,6 +1952,47 @@ const MT5PY=[
 "    main()",
 ""
 ].join("\n");
+
+const tvLayoutOk=u=>typeof u==='string'&&/^https:\/\/(www\.)?tradingview\.com\/chart\/[A-Za-z0-9_-]+\/?(\?[^\s]*)?$/.test(u);
+const TVU='https://fbmtvcdgdrfmpgstgtns.supabase.co/functions/v1/tv-webhook';
+const tvApi=action=>api('/functions/v1/tv-webhook',{method:'POST',body:JSON.stringify({action})},true);
+let tvHook='';
+function tvList(){
+  const l=[...(S.tvl||[])].sort((a,b)=>(b.t||'').localeCompare(a.t||'')).slice(0,15);
+  if(!l.length)return '';
+  const tm=t=>{try{return new Date(t).toLocaleString('en',{timeZone:S.tz,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}catch(e){return ''}};
+  return `<div class="card"><b>TradingView alerts</b>${l.map(a=>`<div class="gr" style="align-items:flex-start"><span style="min-width:0"><b>${esc(a.sym||'Alert')}</b>${a.price?' · '+esc(a.price):''}${a.tf?' · '+esc(a.tf):''}<br><span class="muted" style="font-size:13px;word-break:break-word">${esc(a.msg||'')}</span><br><span class="muted" style="font-size:12px">${esc(tm(a.t))}</span></span><button data-tvdel="${esc(a.id)}" aria-label="Delete alert">✕</button></div>`).join('')}</div>`;
+}
+async function tvCopy(id,btn){const i=$('#'+id);if(!i)return;try{await navigator.clipboard.writeText(i.value);btn.textContent='Copied ✓'}catch(e){i.select()}}
+async function openTv(msg){
+  const d=$('#dlg');if(!user)return openLogin('Sign in first to connect TradingView.');
+  d.innerHTML='<div><b>Connect TradingView</b><p class="muted">Loading…</p></div>';if(!d.open)d.showModal();
+  let st;try{st=await tvApi('status')}catch(x){d.innerHTML=`<div><b>Connect TradingView</b><p class="loss">${esc(isNet(x)?'Cannot reach the server.':x.message||'Failed')}</p><div class="row"><button data-close="1">Close</button></div></div>`;return}
+  const when=st.last_used?new Date(st.last_used).toLocaleString('en',{timeZone:S.tz,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'';
+  const tpl='{"symbol":"{{ticker}}","price":{{close}},"timeframe":"{{interval}}","message":"Your note, e.g. Retest at resistance"}';
+  d.innerHTML=`<div><b>Connect TradingView</b>
+  <p style="margin:6px 0"><b>1. Alerts to your phone and journal.</b> TradingView sends each alert to your site. It arrives as a phone alert (if alerts are on) and is saved in the Journal tab.</p>
+  <ol style="margin:0 0 8px;padding-left:20px;font-size:14px;line-height:1.5"><li>Tap <b>Create link</b> below and copy the link.</li><li>In TradingView, open an alert (the clock icon). In <b>Notifications</b> tick <b>Webhook URL</b> and paste the link.</li><li>In the alert <b>Message</b> box paste the message below, then save.</li></ol>
+  <p class="muted" style="font-size:12px;margin:0 0 8px">TradingView needs a paid plan (Essential or higher) to send webhooks. Free accounts can still use the email or app alerts.${st.has_key?` A link exists${when?` · last alert <b>${esc(when)}</b> · ${st.total||0} received`:' · no alert received yet'}. Creating a new link stops the old one.`:''}</p>
+  <div id="tvout">${msg||''}</div>
+  <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px"><button class="p" data-tvk="1">${st.has_key?'Create a new link':'Create link'}</button>${st.has_key?'<button data-tvr="1">Turn off</button>':''}</div>
+  <p style="margin:6px 0"><b>2. Your own chart layout.</b> In TradingView open your chart, tap Share, copy the chart link and paste it here. The Charts tab then gets an <b>Open my TradingView layout</b> button with your indicators and drawings.</p>
+  <label style="margin:0">Your chart link<input id="tvlay" inputmode="url" autocomplete="off" placeholder="https://www.tradingview.com/chart/AbCd1234/" value="${esc(S.tvLayout||'')}"></label><p id="tvlerr" class="loss" role="alert" style="margin:4px 0 0"></p>
+  <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><button data-tvl="1">Save layout link</button><button data-close="1">Close</button></div></div>`;
+}
+async function tvCreate(){
+  let r;try{r=await tvApi('create')}catch(x){$('#tvout').innerHTML=`<p class="loss">${esc(x.message||'Could not create the link')}</p>`;return}
+  tvHook=TVU+'?k='+r.key;
+  const tpl='{"symbol":"{{ticker}}","price":{{close}},"timeframe":"{{interval}}","message":"Your note, e.g. Retest at resistance"}';
+  $('#tvout').innerHTML=`<label style="margin:0">Webhook link. It is shown only now. Keep it private, like a password.<input id="tvh" readonly value="${esc(tvHook)}" onfocus="this.select()"></label><div class="links" style="margin:4px 0 8px"><button data-tvcp="tvh">Copy link</button></div>
+  <label style="margin:0">Alert message to paste<textarea id="tvm" readonly rows="3" onfocus="this.select()">${esc(tpl)}</textarea></label><div class="links" style="margin:4px 0 0"><button data-tvcp="tvm">Copy message</button></div>`;
+}
+async function tvRevoke(){if(!confirm('Turn off TradingView alerts? The link will stop working until you create a new one.'))return;try{await tvApi('revoke')}catch(x){}openTv('<p class="win">TradingView alerts are turned off.</p>')}
+function tvSaveLayout(){
+  const v=($('#tvlay').value||'').trim(),e=$('#tvlerr');
+  if(v&&!tvLayoutOk(v)){e.textContent='That is not a TradingView chart link. It looks like https://www.tradingview.com/chart/AbCd1234/';return}
+  S.tvLayout=v;save();e.textContent='';const b=$('[data-tvl]');if(b)b.textContent=v?'Saved ✓':'Removed ✓';
+}
 async function mkApi(action){return api('/functions/v1/mt5-sync',{method:'POST',body:JSON.stringify({action})},true)}
 function mkDownload(){const m=S.mt5||{},cfg={url:location.origin.startsWith('http')?undefined:undefined};const c={};if(mkKey)c.key=mkKey;if(m.login)c.login=String(m.login);if(m.server)c.server=m.server;
   const src=Object.keys(c).length?MT5PY.replace('EMBEDDED = {}',()=>'EMBEDDED = '+JSON.stringify(c)):MT5PY;
@@ -2011,7 +2058,7 @@ const tomb=(...ids)=>{S.del=S.del||{};ids.forEach(i=>S.del[i]=1)};
 function mergeData(c,l){
   const del={...(c.del||{}),...(l.del||{})};
   const u=(a,b)=>{const m=new Map();for(const x of [...(a||[]),...(b||[])]){if(del[x.id])continue;const o=m.get(x.id);if(!o||(x.upd||0)>=(o.upd||0))m.set(x.id,x)}return [...m.values()]};
-  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),notes:{...(c.notes||{}),...(l.notes||{})}};
+  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tvl:u(c.tvl,l.tvl),notes:{...(c.notes||{}),...(l.notes||{})}};
 }
 async function push(){
   clearTimeout(pt);if(!user)return;
