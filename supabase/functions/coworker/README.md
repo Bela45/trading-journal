@@ -35,8 +35,8 @@ How it fits together:
 
 ## Cost
 
-Each message sends your recent trades (up to 400) plus the chat. With the default settings a typical
-question costs about a cent or two; repeated questions in the same chat are cheaper because the
+Each message sends your recent trades (up to 400) plus the chat. With the default model, a question costs
+under a cent for a small journal and around 5 cents with 400 trades; repeated questions in the same chat are cheaper because the
 journal is cached for a few minutes.
 
 ## Privacy
