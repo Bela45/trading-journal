@@ -94,6 +94,7 @@ dialog .row{flex-wrap:wrap;gap:8px}dialog .row>span{display:flex;gap:8px;flex-wr
 .fxr{display:grid;grid-template-columns:38px 1fr 62px 52px;align-items:center;gap:8px;font-size:14px}
 .fxt{position:relative;height:12px;background:var(--bg);border-radius:6px;overflow:hidden}.fxt:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
 .fxt i{position:absolute;top:0;bottom:0}.fxp{background:var(--win)}.fxn{background:var(--loss)}
+.tk{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.tk:first-child{border-top:0}.tk .ck{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--line);background:var(--card);padding:0;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center}.tk.done .ck{background:var(--win);border-color:var(--win);color:#fff}.tk.done .tt{text-decoration:line-through;color:var(--mute)}.tk .tt{font-weight:600;word-break:break-word}.tg{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:10px;border:1px solid var(--line);margin-right:6px}.tg.od{color:var(--loss);border-color:var(--loss)}.tg.dg{color:#b45309;border-color:#b45309}
 .cotbar{position:relative;height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin-top:6px}.cotbar i{position:absolute;top:0;bottom:0;left:0;background:var(--accent,#2563eb)}
 .ctag{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:10px;border:1px solid var(--line)}.ctag.b{color:var(--win);border-color:var(--win)}.ctag.s{color:var(--loss);border-color:var(--loss)}
 .fxr span{text-align:right;font-weight:600}.fxr small{font-size:11px}
@@ -588,8 +589,8 @@ const cls=n=>n>0?'win':n<0?'loss':'';
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
 
 function render(){gate();document.body.dataset.tab=tab;
-  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
-  const html=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
+  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT'],['tasks','Tasks']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
+  const html=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot,tasks:vTasks})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
   paintAcct();maybeFx();maybeCot();maybeGold();if(tab==='ch')loadLive();
 }
@@ -1059,6 +1060,19 @@ async function fetchPl(){
   plBusy=false;if(tab==='cot')render();
 }
 function maybePl(){if(user&&tab==='cot'&&!plBusy&&Date.now()-plAt>20*60*1000)fetchPl()}
+
+const patAgo=k=>k===0?'latest candle':k===1?'1 candle ago':k+' candles ago';
+// which candle pattern, if any, confirms a Buy (want 'bull') or Sell (want 'bear')
+function candleConfirm(want,p4,p1){
+  const c=[];if(p4&&p4.d===want&&p4.ago<=1)c.push({tf:'4H',...p4});if(p1&&p1.d===want&&p1.ago<=2)c.push({tf:'1H',...p1});
+  return c;
+}
+function candleTxt(want,p4,p1){
+  const c=candleConfirm(want,p4,p1);
+  if(c.length)return {ok:true,t:c.map(x=>`${x.n} on ${x.tf} (${patAgo(x.ago)})`).join(' · ')};
+  const o=[p4&&p4.d!==want?{tf:'4H',...p4}:null,p1&&p1.d!==want?{tf:'1H',...p1}:null].filter(Boolean)[0];
+  return {ok:false,t:o?`Not yet. The last pattern is against it: ${o.n} on ${o.tf}.`:`Not yet. Wait for a ${want==='bull'?'bullish engulfing, hammer or morning star':'bearish engulfing, shooting star or evening star'} near the level.`};
+}
 // COT says one currency is strong and one is weak; only keep the pair when the 4H chart agrees
 function sigList(v){
   if(!pl||!pl.pairs)return null;const sig=[],wait=[];
@@ -1071,9 +1085,10 @@ function sigList(v){
       const tg=far>=0.8*a?(buy?d.resistance:d.support):(buy?d.price+1.5*a:d.price-1.5*a);
       const risk=Math.abs(d.price-inv),rr=risk>0?Math.abs(tg-d.price)/risk:0;
       const stretched=buy?d.rsi4>=70:d.rsi4<=30;
-      sig.push({pair:x.pair,act:x.act,b:x.b,q:x.q,gap,c:d,inv:rd(inv),tg:rd(tg),rr:+rr.toFixed(1),stretched});
+      sig.push({pair:x.pair,act:x.act,b:x.b,q:x.q,gap,c:d,inv:rd(inv),tg:rd(tg),rr:+rr.toFixed(1),stretched,cf:candleTxt(want,d.pat4,d.pat1)});
     }else wait.push({pair:x.pair,act:x.act});
   }
+  sig.sort((a,b)=>(b.cf.ok-a.cf.ok)||(b.gap-a.gap));
   return {sig,wait};
 }
 function sigCard(v){
@@ -1086,10 +1101,93 @@ function sigCard(v){
     <div class="row" style="font-size:14px"><span class="muted">Support / resistance (4H)</span><b>${x.c.support} / ${x.c.resistance}</b></div>
     <div class="row" style="font-size:14px"><span class="muted">Idea is wrong if price goes ${x.act==='Buy'?'below':'above'}</span><b>${x.inv}</b></div>
     <div class="row" style="font-size:14px"><span class="muted">First target · reward to risk</span><b>${x.tg} · ${x.rr}:1</b></div>
+    <div class="row" style="font-size:14px;align-items:flex-start"><span class="muted">Candle confirmation</span><b class="${x.cf.ok?'win':'muted'}" style="text-align:right;max-width:62%">${x.cf.ok?'✓ ':''}${esc(x.cf.t)}</b></div>
     ${x.stretched?'<div class="muted" style="font-size:12px">The 4H chart is already stretched (RSI). A pullback to the support or resistance is a safer entry than chasing.</div>':''}</div>`).join(''):'<p class="muted" style="margin:0">No pair has both the COT and the 4H chart agreeing right now. Waiting is also a position.</p>';
   const w=r.wait.length?`<p class="muted" style="font-size:12px;margin:8px 0 0">COT agrees but the chart does not yet: ${r.wait.map(x=>x.act+' '+x.pair).join(', ')}.</p>`:'';
   const age=pl.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(pl.updated_at))/60000)):0;
-  return `<div class="card">${head}${items}${w}<p class="muted" style="font-size:12px;margin:8px 0 0">A pair is listed only when the weekly COT says one currency is strong and the other weak, and the 4H chart trend points the same way. Levels are the 4H swing high and low of the last 20 candles. Prices updated ${age<1?'just now':age+' min ago'}${pl.stale?' (latest refresh failed)':''}. These are ideas, not financial advice.</p></div>`;
+  return `<div class="card">${head}${items}${w}<p class="muted" style="font-size:12px;margin:8px 0 0">A pair is listed only when the weekly COT says one currency is strong and the other weak, and the 4H chart trend points the same way. Levels are the 4H swing high and low of the last 20 candles. Candle confirmation looks for engulfing, hammer or shooting star and morning or evening star on the last closed candles. Prices updated ${age<1?'just now':age+' min ago'}${pl.stale?' (latest refresh failed)':''}. These are ideas, not financial advice.</p></div>`;
+}
+
+const WHO=[['me','Me'],['review','Review bot'],['prep','Prep bot']];
+const TCAT=[['review','Trade review'],['prep','Analysis and prep'],['gen','General']];
+let tkF='open',tkC='all';
+const tkAll=()=>S.tasks||(S.tasks=[]);
+function tkDue(t){const today=iso(new Date());if(!t.due)return '';const d=new Date(t.due+'T12:00:00').toLocaleDateString('en',{day:'numeric',month:'short'});
+  if(t.status!=='done'&&t.due<today)return `<span class="tg od">Overdue · ${d}</span>`;if(t.due===today)return `<span class="tg dg">Today</span>`;return `<span class="tg">Due ${d}</span>`}
+function vTasks(){
+  const all=tkAll(),today=iso(new Date()),open=all.filter(t=>t.status!=='done'),over=open.filter(t=>t.due&&t.due<today).length,dueT=open.filter(t=>t.due===today).length;
+  let list=all.filter(t=>(tkF==='all'||(tkF==='done'?t.status==='done':t.status!=='done'))&&(tkC==='all'||t.cat===tkC));
+  list.sort((a,b)=>(a.status==='done')-(b.status==='done')||(a.due||'9999').localeCompare(b.due||'9999')||(b.upd||0)-(a.upd||0));
+  const chip=(k,l,cur,attr)=>`<button class="${cur===k?'on':''}" ${attr}="${k}">${l}</button>`;
+  const rows=list.map(t=>`<div class="tk ${t.status==='done'?'done':''}"><button class="ck" data-ttog="${esc(t.id)}" aria-label="${t.status==='done'?'Mark not done':'Mark done'}">${t.status==='done'?'✓':''}</button>
+    <div style="flex:1;min-width:0"><div class="tt">${esc(t.title)}</div><div style="margin-top:3px"><span class="tg">${esc((TCAT.find(c=>c[0]===t.cat)||TCAT[2])[1])}</span>${t.who&&t.who!=='me'?`<span class="tg">🤖 ${esc((WHO.find(w=>w[0]===t.who)||WHO[1])[1])}</span>`:''}${t.status==='doing'?'<span class="tg dg">In progress</span>':''}${tkDue(t)}</div>${t.note?`<div class="muted" style="font-size:13px;margin-top:4px;white-space:pre-wrap">${esc(t.note)}</div>`:''}</div>
+    <div class="links" style="margin:0;flex:none">${t.who&&t.who!=='me'&&t.status!=='done'?`<button class="p" data-trun="${esc(t.id)}">${tkRun===t.id?'Working…':'Run bot'}</button>`:''}<button data-tedit="${esc(t.id)}" aria-label="Edit task">Edit</button></div></div>`).join('');
+  const empty=all.length?`<p class="muted" style="margin:0">No tasks here.</p>`:`<p class="muted" style="margin:0 0 8px">No tasks yet. Add your own, or start with a weekly routine.</p><div class="links"><button data-tweek="1">Add weekly routine</button></div>`;
+  return `<div class="bar"><h2>Tasks</h2><button class="p" data-tadd="1">Add task</button></div>
+  <div class="card"><div class="row"><span><b>${open.length}</b> open</span><span class="${over?'loss':'muted'}"><b>${over}</b> overdue</span><span class="${dueT?'':'muted'}"><b>${dueT}</b> due today</span></div></div>
+  <div class="chips">${chip('open','Open',tkF,'data-tf')}${chip('done','Done',tkF,'data-tf')}${chip('all','All',tkF,'data-tf')}</div>
+  <div class="chips">${chip('all','All types',tkC,'data-tc')}${TCAT.map(([k,l])=>chip(k,l,tkC,'data-tc')).join('')}</div>
+  <div class="card">${rows||empty}</div>`;
+}
+function openTask(id){
+  const t=id?tkAll().find(x=>x.id===id):null,d=$('#dlg'),today=iso(new Date());
+  d.innerHTML=`<form id="tkf"><b>${t?'Edit task':'New task'}</b>
+  <label>Task<input name="title" required maxlength="140" value="${esc(t?t.title:'')}" placeholder="e.g. Review Monday's trades"></label>
+  <div class="two"><label>Type<select name="cat">${TCAT.map(([k,l])=>`<option value="${k}" ${(t?t.cat:'gen')===k?'selected':''}>${l}</option>`).join('')}</select></label><label>Due date<input name="due" type="date" value="${esc(t?t.due||'':'')}"></label></div>
+  <label>Assign to<select name="who">${WHO.map(([k,l])=>`<option value="${k}" ${(t?t.who||'me':'me')===k?'selected':''}>${l}${k==='me'?'':' (bot)'}</option>`).join('')}</select></label>
+  <label>Status<select name="status">${[['todo','To do'],['doing','In progress'],['done','Done']].map(([k,l])=>`<option value="${k}" ${(t?t.status:'todo')===k?'selected':''}>${l}</option>`).join('')}</select></label>
+  <label>Notes<textarea name="note" rows="3" maxlength="1500" placeholder="Optional">${esc(t?t.note||'':'')}</textarea></label>
+  <div class="row" style="flex-wrap:wrap;gap:8px">${t?`<button type="button" class="dng" data-tdel="${esc(t.id)}">Delete</button>`:''}<button type="button" data-close="1">Cancel</button><button class="p" type="submit">Save</button></div></form>`;
+  d.showModal();
+  $('#tkf').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),title=(f.get('title')||'').trim();if(!title)return;
+    const rec={title:title.slice(0,140),cat:f.get('cat'),who:f.get('who')||'me',due:f.get('due')||'',status:f.get('status'),note:(f.get('note')||'').slice(0,1500),upd:Date.now()};
+    if(t)Object.assign(t,rec);else tkAll().push({id:Date.now()+'',...rec});
+    save();d.close();render()};
+}
+
+let tkRun='';
+const mny=n=>(n<0?'−':'+')+'$'+Math.abs(n).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
+function botReview(){
+  const to=iso(new Date()),fr=iso(new Date(Date.now()-7*864e5)),a=ctr().filter(t=>t.date>=fr&&t.date<=to);
+  if(!a.length)return 'No trades logged in the last 7 days, so there is nothing to review. Log your trades (or sync from MT5) and run me again.';
+  const w=a.filter(t=>t.pnl>0),l=a.filter(t=>t.pnl<0),by={};a.forEach(t=>{by[t.pair]=(by[t.pair]||0)+t.pnl});
+  const pr=Object.entries(by).sort((x,y)=>y[1]-x[1]),worst=[...a].sort((x,y)=>x.pnl-y.pnl)[0],best=[...a].sort((x,y)=>y.pnl-x.pnl)[0];
+  const aw=w.length?sum(w)/w.length:0,al=l.length?sum(l)/l.length:0,nn=a.filter(t=>!(t.notes||'').trim()&&!t.img).length;
+  const L=[`Last 7 days: ${a.length} trades, net ${mny(sum(a))}, win rate ${Math.round(w.length/a.length*100)}%.`,
+   `Average win ${mny(aw)}, average loss ${mny(al)}${al&&aw?` (reward to risk ${(aw/Math.abs(al)).toFixed(2)})`:''}.`,
+   `Best pair: ${pr[0][0]} ${mny(pr[0][1])}. Weakest: ${pr[pr.length-1][0]} ${mny(pr[pr.length-1][1])}.`,
+   `Biggest win ${mny(best.pnl)} (${best.pair}, ${best.date}). Biggest loss ${mny(worst.pnl)} (${worst.pair}, ${worst.date}).`];
+  if(nn)L.push(`${nn} trade${nn>1?'s have':' has'} no note or screenshot. Add what you saw and why you entered.`);
+  if(l.length&&worst.pnl<0&&Math.abs(worst.pnl)>2*Math.abs(al||1))L.push('Your biggest loss is more than double your average loss. Check whether you moved a stop or sized up.');
+  if(a.length>=5&&w.length/a.length<0.4&&aw<Math.abs(al)*1.5)L.push('Low win rate and small winners. Be more selective, or let winners run further.');
+  return L.join('\n');
+}
+async function botPrep(){
+  if(!cotd)await fetchCot();
+  if(!cotd||!cotd.items)return 'I could not load the COT report right now. Try again in a minute.';
+  const it=cotd.items,v=cotView(it),nm=k=>k+' ('+(it[k].bias||'neutral')+')';
+  const L=[`COT report ${cotd.date||''}.`,`Strongest: ${v.rank.slice(0,2).map(nm).join(', ')}. Weakest: ${v.rank.slice(-2).reverse().map(nm).join(', ')}.`];
+  if(v.pairsAll.length)L.push('Pairs where COT agrees most: '+v.pairsAll.slice(0,5).map(x=>`${x.act} ${x.pair}`).join(', ')+'.');
+  else L.push('No pair has a clear COT gap this week. Be patient.');
+  const cr=Object.keys(it).filter(k=>it[k].crowded);if(cr.length)L.push('Crowded positioning (reversal risk): '+cr.join(', ')+'.');
+  if(it.GOLD||it.XAU)L.push('Gold COT bias: '+((it.GOLD||it.XAU).bias||'neutral')+'.');
+  L.push('Next: wait for price at support or resistance plus a candle signal before entering. See the Signals card in the COT tab.');
+  return L.join('\n');
+}
+async function tkRunBot(id){
+  const t=tkAll().find(x=>x.id===id);if(!t||tkRun)return;
+  tkRun=id;render();let r;
+  try{r=t.who==='prep'?await botPrep():botReview()}catch(e){r='The bot hit an error: '+(e.message||e)}
+  tkRun='';const stamp=new Date().toLocaleString('en',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  t.note=(((t.note?t.note+'\n\n':'')+'🤖 '+stamp+'\n'+r)).slice(0,1500);t.status='done';t.upd=Date.now();save();render();
+}
+function tkToggle(id){const t=tkAll().find(x=>x.id===id);if(!t)return;t.status=t.status==='done'?'todo':'done';t.upd=Date.now();save();render()}
+function tkDelete(id){if(!confirm('Delete this task?'))return;tomb(id);S.tasks=tkAll().filter(x=>x.id!==id);save();const d=$('#dlg');if(d.open)d.close();render()}
+function tkWeek(){
+  const n=Date.now(),mon=new Date();mon.setDate(mon.getDate()+((8-mon.getDay())%7||7));const nxt=iso(mon);
+  [['review','Review last week\'s trades and add notes','','review'],['prep','Summarise this week\'s COT report (updates Saturday 6 pm)','','prep'],['prep','Mark major support and resistance on gold and the major pairs','','me'],['gen','Plan the pairs to watch and the risk limit for the week',nxt,'me']]
+    .forEach(([cat,title,due,who],i)=>tkAll().push({id:(n+i)+'',title,cat,who,due,status:'todo',note:'',upd:n}));
+  save();render();
 }
 function vCot(){
   const head=`<div class="bar"><h2>COT report</h2><button data-cotr="1">Refresh</button></div>`;
@@ -1130,7 +1228,7 @@ function spark(a,color){
   return `<svg viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`;
 }
 
-let pa={ok:null,on:false,busy:false,msg:'',lv:'',ep:''};
+let pa={ok:null,on:false,busy:false,msg:'',lv:'',ep:'',gold:true,pairs:true};
 const paSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 function u8(b){const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))}
 const paLv=t=>[...new Set(String(t||'').split(/[,\s]+/).map(Number).filter(n=>n>=100&&n<=100000))].slice(0,10);
@@ -1139,7 +1237,7 @@ const paUp=()=>{if(tab==='ch')render()};
 async function paInit(){
   if(pa.ok!==null||!user)return;pa.ok=paSupported();
   if(pa.ok){try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
-    if(sub){pa.ep=sub.endpoint;const st=await paApi({action:'status',endpoint:sub.endpoint});pa.on=!!st.on;if(st.prefs)pa.lv=(st.prefs.levels||[]).join(', ')}}catch(e){}}
+    if(sub){pa.ep=sub.endpoint;const st=await paApi({action:'status',endpoint:sub.endpoint});pa.on=!!st.on;if(st.prefs){pa.lv=(st.prefs.levels||[]).join(', ');pa.gold=st.prefs.gold!==false;pa.pairs=st.prefs.pairs!==false}}}catch(e){}}
   paUp();
 }
 async function paOn(){
@@ -1151,7 +1249,7 @@ async function paOn(){
     await navigator.serviceWorker.ready;
     const k=(await paApi({action:'key'})).key;
     let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k)});
-    const j=sub.toJSON();await paApi({action:'subscribe',subscription:{endpoint:j.endpoint,keys:j.keys},prefs:{gold:true,levels:paLv(pa.lv)}});
+    const j=sub.toJSON();await paApi({action:'subscribe',subscription:{endpoint:j.endpoint,keys:j.keys},prefs:{gold:pa.gold,pairs:pa.pairs,levels:paLv(pa.lv)}});
     pa.on=true;pa.ep=j.endpoint;pa.msg='Alerts are on. Tap "Send test alert" to check it.';
   }catch(x){pa.msg=isNet(x)?'Cannot reach the server.':(x.message||'Could not turn on alerts.')}
   pa.busy=false;paUp();
@@ -1170,19 +1268,30 @@ async function paTest(){
 }
 async function paSave(){
   const i=$('#pa_lv');if(i)pa.lv=i.value;const l=paLv(pa.lv);pa.lv=l.join(', ');pa.busy=true;paUp();
-  try{await paApi({action:'prefs',endpoint:pa.ep,prefs:{gold:true,levels:l}});pa.msg=l.length?'Saved. You will also get alerts at '+l.join(', ')+'.':'Saved. Only the automatic levels will alert you.'}
+  try{await paApi({action:'prefs',endpoint:pa.ep,prefs:{gold:pa.gold,pairs:pa.pairs,levels:l}});pa.msg='Saved.'+(l.length?' Gold alerts also at '+l.join(', ')+'.':'')}
   catch(x){pa.msg=x.message||'Could not save.'}
   pa.busy=false;paUp();
 }
+
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.pap){pa[t.dataset.pap]=t.checked;paSave()}});
 function alertBox(){
   if(!user)return '';
   const m=pa.msg?`<p class="muted" style="font-size:13px;margin:6px 0 0">${esc(pa.msg)}</p>`:'';
   let b;
   if(pa.ok===false)b='<p class="muted" style="font-size:13px;margin:0">This browser cannot show phone alerts. On Android use Chrome. On iPhone, open the site in Safari, choose Share → Add to Home Screen, then open it from the home screen.</p>';
   else if(pa.ok===null)b='<p class="muted" style="font-size:13px;margin:0">Checking alerts…</p>';
-  else if(!pa.on)b=`<p class="muted" style="font-size:13px;margin:0 0 6px">Get a message on this phone when gold reaches or breaks the major support or resistance.</p><div class="gl" style="margin-top:0"><button data-pa="on" ${pa.busy?'disabled':''}>🔔 Turn on alerts on this phone</button></div>${m}`;
-  else b=`<div class="gr" style="border-top:0;padding-top:0"><span>🔔 Alerts are <b>on</b> for this phone</span></div><label style="margin:6px 0 0;color:#9fb0d0">Extra price levels to watch (optional)<input id="pa_lv" inputmode="decimal" placeholder="e.g. 3700, 3600" value="${esc(pa.lv)}"></label><div class="gl"><button data-pa="save" ${pa.busy?'disabled':''}>Save levels</button><button data-pa="test" ${pa.busy?'disabled':''}>Send test alert</button><button data-pa="off" ${pa.busy?'disabled':''}>Turn off</button></div>${m}`;
+  else if(!pa.on)b=`<p class="muted" style="font-size:13px;margin:0 0 6px">Get a message on this phone when gold reaches or breaks the major support or resistance, and when a major pair lines up with the COT bias, the 4H trend, a support or resistance level and a confirming candle.</p><div class="gl" style="margin-top:0"><button data-pa="on" ${pa.busy?'disabled':''}>🔔 Turn on alerts on this phone</button></div>${m}`;
+  else b=`<div class="gr" style="border-top:0;padding-top:0"><span>🔔 Alerts are <b>on</b> for this phone</span></div><label class="ick" style="margin:6px 0 0;color:#e8eefc"><input type="checkbox" data-pap="gold" ${pa.gold?'checked':''}> Gold at major support or resistance</label><label class="ick" style="margin:2px 0 0;color:#e8eefc"><input type="checkbox" data-pap="pairs" ${pa.pairs?'checked':''}> Major pair setups: COT bias + market structure + support or resistance + candle confirmation</label><label style="margin:6px 0 0;color:#9fb0d0">Extra gold price levels to watch (optional)<input id="pa_lv" inputmode="decimal" placeholder="e.g. 3700, 3600" value="${esc(pa.lv)}"></label><div class="gl"><button data-pa="save" ${pa.busy?'disabled':''}>Save levels</button><button data-pa="test" ${pa.busy?'disabled':''}>Send test alert</button><button data-pa="off" ${pa.busy?'disabled':''}>Turn off</button></div>${m}`;
   return `<div style="border-top:1px solid #1e2a45;margin-top:10px;padding-top:10px">${b}</div>`;
+}
+
+function goldCandle(g){
+  if(!g||!g.candles)return '';
+  const c=g.candles,list=['4h','1h'].filter(k=>c[k]).map(k=>`${c[k].d==='bull'?'<span class="win">▲':'<span class="loss">▼'} ${esc(c[k].n)}</span> on ${k.toUpperCase()} <span class="muted">(${patAgo(c[k].ago)})</span>`);
+  let verdict='';
+  const want=g.bias==='bullish'?'bull':g.bias==='bearish'?'bear':null;
+  if(want){const cf=candleConfirm(want,c['4h'],c['1h']);verdict=cf.length?`<div class="win" style="font-size:13px;margin-top:4px">✓ A ${want==='bull'?'bullish':'bearish'} candle confirms the ${g.bias} bias.</div>`:`<div class="muted" style="font-size:13px;margin-top:4px">No ${want==='bull'?'bullish':'bearish'} candle confirmation yet. Wait for one near the support or resistance.</div>`}
+  return `<div class="gr" style="align-items:flex-start"><span class="muted">Candle patterns</span><span style="text-align:right">${list.length?list.join('<br>'):'None on the last closed candles'}</span></div>${verdict}`;
 }
 function goldCard(){
   const head=`<div class="bar"><b>Gold bias terminal</b><button data-gref="1" aria-label="Refresh">↻</button></div>`;
@@ -1207,6 +1316,7 @@ function goldCard(){
     <div class="gr" style="margin-top:8px"><span class="muted">Price</span><b>${L.price}</b></div>
     <div class="gr"><span class="muted">Support / resistance (4H)</span><b>${L.support} / ${L.resistance}</b></div>
     ${L.flip?`<div class="gr"><span class="muted">Idea is wrong if price ${gb.bias==='bullish'?'falls below':'rises above'}</span><b>${L.flip}</b></div><div class="gr"><span class="muted">First target (1.5 × 4H range)</span><b>${L.target}</b></div>`:'<div class="muted" style="font-size:13px;margin-top:6px">No clear direction. Waiting for the 4H chart to pick a side is a valid choice.</div>'}
+    ${goldCandle(gb)}
     <div class="gl"><button data-ggo="1">Show gold chart</button></div>${alertBox()}
     <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'Market is closed, so this reads the last prices of the week. ':''}Updated ${ago<1?'just now':ago+' min ago'}${gb.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on gold and the dollar index. The price feed is ${gb.sources&&gb.sources.gold==='GC=F'?'COMEX gold futures, so levels can differ a few dollars from your broker\'s XAUUSD':'spot gold'}. It is a bias to help your plan, not a guaranteed signal and not financial advice.</p>`;
   }
@@ -1391,7 +1501,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-trun],[data-tadd],[data-tedit],[data-ttog],[data-tdel],[data-tweek],[data-tf],[data-tc],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1402,6 +1512,14 @@ document.addEventListener('click',e=>{
   else if(D.gcsv){downloadSheet();return}
   else if(D.fxr){fxAt=0;fetchFx()}
   else if(D.cotr){cotAt=0;fetchCot()}
+  else if(D.trun){tkRunBot(D.trun)}
+  else if(D.tadd){openTask()}
+  else if(D.tedit){openTask(D.tedit)}
+  else if(D.ttog){tkToggle(D.ttog)}
+  else if(D.tdel){tkDelete(D.tdel)}
+  else if(D.tweek){tkWeek()}
+  else if(D.tf){tkF=D.tf;render()}
+  else if(D.tc){tkC=D.tc;render()}
   else if(D.pa){({on:paOn,off:paOff,test:paTest,save:paSave})[D.pa]()}
   else if(D.plr){plAt=0;fetchPl()}
   else if(D.gtf){gbTf=D.gtf;render()}
@@ -1941,7 +2059,7 @@ const tomb=(...ids)=>{S.del=S.del||{};ids.forEach(i=>S.del[i]=1)};
 function mergeData(c,l){
   const del={...(c.del||{}),...(l.del||{})};
   const u=(a,b)=>{const m=new Map();for(const x of [...(a||[]),...(b||[])]){if(del[x.id])continue;const o=m.get(x.id);if(!o||(x.upd||0)>=(o.upd||0))m.set(x.id,x)}return [...m.values()]};
-  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),notes:{...(c.notes||{}),...(l.notes||{})}};
+  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tasks:u(c.tasks,l.tasks),notes:{...(c.notes||{}),...(l.notes||{})}};
 }
 async function push(){
   clearTimeout(pt);if(!user)return;
@@ -1950,7 +2068,7 @@ async function push(){
   let changed=false;
   try{
     const rows=await api('/rest/v1/journal?select=data&user_id=eq.'+user.id,{},true),c=rows&&rows[0]&&rows[0].data;
-    if(c&&Object.keys(c).length){const m=mergeData(c,S),k=o=>[o.trades.length,o.events.length,o.shots.length,(o.caps||[]).length,Object.keys(o.notes||{}).length].join();changed=k(m)!==k(S);S=m;S.shots=S.shots||[];S.trades=S.trades||[];S.events=S.events||[]}
+    if(c&&Object.keys(c).length){const m=mergeData(c,S),k=o=>[o.trades.length,o.events.length,o.shots.length,(o.caps||[]).length,(o.tasks||[]).length,Object.keys(o.notes||{}).length].join();changed=k(m)!==k(S);S=m;S.shots=S.shots||[];S.trades=S.trades||[];S.events=S.events||[]}
     const body=JSON.stringify({user_id:user.id,data:S,updated_at:new Date().toISOString()});
     await api('/rest/v1/journal?on_conflict=user_id',{method:'POST',keepalive:body.length<60000,headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body},true);
   }catch(x){err=x}
