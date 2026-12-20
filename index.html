@@ -482,7 +482,7 @@ details *{box-sizing:border-box}
 .rsb{display:flex;gap:6px;flex-wrap:wrap}.rsb button{min-height:34px;padding:2px 10px;font-size:13px}.rsb button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .evf{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.evf label{margin:0;font-size:12px;min-width:0}.evf input,.evf select{min-width:0;width:100%}.evf input,.evf select{min-height:34px;padding:4px 6px;font-size:13px}
 .indg{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:8px 0}.ick{display:flex;gap:8px;align-items:center;margin:0;font-size:14px;color:var(--ink)}.ick input{width:auto;min-height:0}
-.lvbox{height:380px;margin-top:8px;border-radius:10px;overflow:hidden;background:var(--bg)}
+.lvbox{height:440px;margin-top:8px;border-radius:10px;overflow:hidden;background:var(--bg)}
 .lvbox .tradingview-widget-container,.lvbox .tradingview-widget-container__widget{height:100%;width:100%}
 details#lvd>summary{cursor:pointer}
 .bar2{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:4px 0 8px}.bar2 i{display:block;height:100%}
@@ -1338,18 +1338,19 @@ function liveShell(){
   <div class="two"><label>Moving averages (SMA)<input id="lv_sma" value="${esc(c.sma||'')}" placeholder="e.g. 50, 200" inputmode="numeric"></label><label>Moving averages (EMA)<input id="lv_ema" value="${esc(c.ema||'')}" placeholder="e.g. 20" inputmode="numeric"></label></div>
   <div class="links"><button type="button" id="lv_reset">Clear indicators</button></div>
   <p class="muted" style="font-size:12px;margin:4px 0 0">Saved to your account, so they load on every device you sign in on.</p></details>
-  <div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div></details></div>`;
+  <label class="ick" style="margin:8px 0 0"><input type="checkbox" id="lv_draw" ${c.draw!==false?'checked':''}> Drawing tools (trend lines, support and resistance, boxes, Fibonacci)</label>
+  <div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div><p class="muted" style="font-size:12px;margin:4px 0 0">Your drawings stay while this chart is open. Changing the pair or timeframe starts a clean chart, so take a snapshot (camera icon) first if you want to keep it. To keep drawings for good, use your own TradingView layout.</p></details></div>`;
 }
 function themeNow(){const r=document.documentElement;return r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light'}
 function loadLive(){
   const dt=$('#lvd');if(!dt||!dt.open)return;
-  const cur=$('#lv_cur').value,iv=$('#lv_iv').value,sym=(LV.find(x=>x[0]===cur)||LV[0])[1],th=themeNow(),stu=studiesFor(S.lv||{}),key=[sym,iv,th,S.tz,JSON.stringify(stu)].join('|'),box=$('#lvbox');
+  const cur=$('#lv_cur').value,iv=$('#lv_iv').value,sym=(LV.find(x=>x[0]===cur)||LV[0])[1],th=themeNow(),stu=studiesFor(S.lv||{}),dr=(S.lv||{}).draw!==false,key=[sym,iv,th,S.tz,dr,JSON.stringify(stu)].join('|'),box=$('#lvbox');
   if(box.dataset.key===key)return;
   box.dataset.key=key;box.innerHTML='';
   const wrap=document.createElement('div');wrap.className='tradingview-widget-container';
   const inner=document.createElement('div');inner.className='tradingview-widget-container__widget';wrap.appendChild(inner);
   const sc=document.createElement('script');sc.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';sc.async=true;
-  sc.text=JSON.stringify({autosize:true,symbol:sym,interval:iv,timezone:S.tz||'Etc/UTC',theme:th,style:'1',locale:'en',allow_symbol_change:false,hide_side_toolbar:true,calendar:false,support_host:'https://www.tradingview.com',...(stu.length?{studies:stu}:{})});
+  sc.text=JSON.stringify({autosize:true,symbol:sym,interval:iv,timezone:S.tz||'Etc/UTC',theme:th,style:'1',locale:'en',allow_symbol_change:false,hide_side_toolbar:!dr,calendar:false,support_host:'https://www.tradingview.com',...(stu.length?{studies:stu}:{})});
   const fail=()=>{if(box.dataset.key!==key||box.querySelector('iframe'))return;const n=$('#lvnote');if(n)n.innerHTML=`The live chart could not load. Check your connection or ad blocker, or <a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener">open it in TradingView</a>.`};
   sc.onerror=fail;wrap.appendChild(sc);box.appendChild(wrap);
   $('#lvnote').textContent='Loading the live chart…';
@@ -1361,6 +1362,7 @@ function indUi(){const n=indCount(S.lv),e=$('#lvis');if(e)e.textContent='Indicat
 document.addEventListener('change',e=>{
   const t=e.target,id=t.id;
   if(id==='lv_cur'||id==='lv_iv'){S.lv={...(S.lv||{}),cur:$('#lv_cur').value,iv:$('#lv_iv').value,open:true};save();loadLive();return}
+  if(id==='lv_draw'){S.lv={...(S.lv||{}),draw:t.checked};save();loadLive();return}
   if(t.dataset&&t.dataset.ind!==undefined){S.lv={...(S.lv||{}),st:[...document.querySelectorAll('[data-ind]')].filter(x=>x.checked).map(x=>x.dataset.ind)};save();indUi();loadLive();return}
   if(id==='lv_sma'||id==='lv_ema'){const a=lens($('#lv_sma').value),b=lens($('#lv_ema').value);$('#lv_sma').value=a.join(', ');$('#lv_ema').value=b.join(', ');S.lv={...(S.lv||{}),sma:a.join(', '),ema:b.join(', ')};save();indUi();loadLive()}
 });
