@@ -1080,12 +1080,67 @@ async function fetchGold(){
   catch(x){gbErr=isNet(x)?'Cannot reach the server. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Gold data is unavailable right now.');gbAt=Date.now()-5*60*1000}
   gbBusy=false;if(tab==='ch')render();
 }
-function maybeGold(){if(user&&tab==='ch'&&!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold()}
+function maybeGold(){if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold()}}
 setInterval(()=>{if(!document.hidden)maybeGold()},60000);
 function spark(a,color){
   if(!a||a.length<2)return '';const mn=Math.min(...a),mx=Math.max(...a),r=mx-mn||1;
   const pts=a.map((v,i)=>`${(i/(a.length-1)*300).toFixed(1)},${(50-(v-mn)/r*46-2).toFixed(1)}`).join(' ');
   return `<svg viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`;
+}
+
+let pa={ok:null,on:false,busy:false,msg:'',lv:'',ep:''};
+const paSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+function u8(b){const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))}
+const paLv=t=>[...new Set(String(t||'').split(/[,\s]+/).map(Number).filter(n=>n>=100&&n<=100000))].slice(0,10);
+const paApi=b=>api('/functions/v1/gold-alerts',{method:'POST',body:JSON.stringify(b)},true);
+const paUp=()=>{if(tab==='ch')render()};
+async function paInit(){
+  if(pa.ok!==null||!user)return;pa.ok=paSupported();
+  if(pa.ok){try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+    if(sub){pa.ep=sub.endpoint;const st=await paApi({action:'status',endpoint:sub.endpoint});pa.on=!!st.on;if(st.prefs)pa.lv=(st.prefs.levels||[]).join(', ')}}catch(e){}}
+  paUp();
+}
+async function paOn(){
+  pa.busy=true;pa.msg='';paUp();
+  try{
+    if(Notification.permission==='denied')throw new Error('Notifications are blocked for this site. Allow them in your browser settings, then try again.');
+    if(await Notification.requestPermission()!=='granted')throw new Error('Permission was not given, so alerts stay off.');
+    let reg;try{reg=await navigator.serviceWorker.register('sw.js')}catch(e){throw new Error('The file sw.js is missing on your site. Upload it next to index.html, then try again.')}
+    await navigator.serviceWorker.ready;
+    const k=(await paApi({action:'key'})).key;
+    let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k)});
+    const j=sub.toJSON();await paApi({action:'subscribe',subscription:{endpoint:j.endpoint,keys:j.keys},prefs:{gold:true,levels:paLv(pa.lv)}});
+    pa.on=true;pa.ep=j.endpoint;pa.msg='Alerts are on. Tap "Send test alert" to check it.';
+  }catch(x){pa.msg=isNet(x)?'Cannot reach the server.':(x.message||'Could not turn on alerts.')}
+  pa.busy=false;paUp();
+}
+async function paOff(){
+  pa.busy=true;paUp();
+  try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await paApi({action:'unsubscribe',endpoint:sub.endpoint});await sub.unsubscribe()}pa.on=false;pa.msg='Alerts are off.'}
+  catch(x){pa.msg=x.message||'Could not turn alerts off.'}
+  pa.busy=false;paUp();
+}
+async function paTest(){
+  pa.busy=true;pa.msg='';paUp();
+  try{const r=await paApi({action:'test',endpoint:pa.ep});pa.msg=r.result==='sent'?'Test sent. It should appear on your phone in a few seconds.':'The test could not be delivered ('+r.result+'). Try turning alerts off and on again.'}
+  catch(x){pa.msg=x.message||'Test failed.'}
+  pa.busy=false;paUp();
+}
+async function paSave(){
+  const i=$('#pa_lv');if(i)pa.lv=i.value;const l=paLv(pa.lv);pa.lv=l.join(', ');pa.busy=true;paUp();
+  try{await paApi({action:'prefs',endpoint:pa.ep,prefs:{gold:true,levels:l}});pa.msg=l.length?'Saved. You will also get alerts at '+l.join(', ')+'.':'Saved. Only the automatic levels will alert you.'}
+  catch(x){pa.msg=x.message||'Could not save.'}
+  pa.busy=false;paUp();
+}
+function alertBox(){
+  if(!user)return '';
+  const m=pa.msg?`<p class="muted" style="font-size:13px;margin:6px 0 0">${esc(pa.msg)}</p>`:'';
+  let b;
+  if(pa.ok===false)b='<p class="muted" style="font-size:13px;margin:0">This browser cannot show phone alerts. On Android use Chrome. On iPhone, open the site in Safari, choose Share → Add to Home Screen, then open it from the home screen.</p>';
+  else if(pa.ok===null)b='<p class="muted" style="font-size:13px;margin:0">Checking alerts…</p>';
+  else if(!pa.on)b=`<p class="muted" style="font-size:13px;margin:0 0 6px">Get a message on this phone when gold reaches or breaks the major support or resistance.</p><div class="gl" style="margin-top:0"><button data-pa="on" ${pa.busy?'disabled':''}>🔔 Turn on alerts on this phone</button></div>${m}`;
+  else b=`<div class="gr" style="border-top:0;padding-top:0"><span>🔔 Alerts are <b>on</b> for this phone</span></div><label style="margin:6px 0 0;color:#9fb0d0">Extra price levels to watch (optional)<input id="pa_lv" inputmode="decimal" placeholder="e.g. 3700, 3600" value="${esc(pa.lv)}"></label><div class="gl"><button data-pa="save" ${pa.busy?'disabled':''}>Save levels</button><button data-pa="test" ${pa.busy?'disabled':''}>Send test alert</button><button data-pa="off" ${pa.busy?'disabled':''}>Turn off</button></div>${m}`;
+  return `<div style="border-top:1px solid #1e2a45;margin-top:10px;padding-top:10px">${b}</div>`;
 }
 function goldCard(){
   const head=`<div class="bar"><b>Gold bias terminal</b><button data-gref="1" aria-label="Refresh">↻</button></div>`;
@@ -1110,7 +1165,7 @@ function goldCard(){
     <div class="gr" style="margin-top:8px"><span class="muted">Price</span><b>${L.price}</b></div>
     <div class="gr"><span class="muted">Support / resistance (4H)</span><b>${L.support} / ${L.resistance}</b></div>
     ${L.flip?`<div class="gr"><span class="muted">Idea is wrong if price ${gb.bias==='bullish'?'falls below':'rises above'}</span><b>${L.flip}</b></div><div class="gr"><span class="muted">First target (1.5 × 4H range)</span><b>${L.target}</b></div>`:'<div class="muted" style="font-size:13px;margin-top:6px">No clear direction. Waiting for the 4H chart to pick a side is a valid choice.</div>'}
-    <div class="gl"><button data-ggo="1">Show gold chart</button></div>
+    <div class="gl"><button data-ggo="1">Show gold chart</button></div>${alertBox()}
     <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'Market is closed, so this reads the last prices of the week. ':''}Updated ${ago<1?'just now':ago+' min ago'}${gb.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on gold and the dollar index. The price feed is ${gb.sources&&gb.sources.gold==='GC=F'?'COMEX gold futures, so levels can differ a few dollars from your broker\'s XAUUSD':'spot gold'}. It is a bias to help your plan, not a guaranteed signal and not financial advice.</p>`;
   }
   return `<div class="card gt">${head}${body}</div>`;
@@ -1119,7 +1174,7 @@ function strengthCard(){
   const head=`<div class="row"><b>Currency strength</b><button data-fxr="1">Refresh</button></div>`;
   if(!user)return `<div class="card">${head}<p class="muted" style="margin:6px 0 0">Sign in to see which major currencies are strong and weak.</p></div>`;
   if(!fxd)return `<div class="card">${head}<p class="muted" style="margin:6px 0 0">${fxErr?esc(fxErr):'Loading the latest rates…'}</p></div>`;
-  const ws=Object.keys(fxd.windows||{});if(!ws.length)return `<div class="card">${head}<p class="muted">No data yet.</p></div>`;
+  const ws=['1h','4h','1d','1w','1m'].filter(k=>fxd.windows&&fxd.windows[k]);if(!ws.length)return `<div class="card">${head}<p class="muted">No data yet.</p></div>`;
   const w=fxd.windows[fxw]?fxw:ws[0],sc=fxd.windows[w],list=Object.keys(sc).sort((a,b)=>sc[b]-sc[a]),mx=Math.max(...list.map(c=>Math.abs(sc[c])),0.0001);
   const rows=list.map((c,i)=>{const v=sc[c],pw=Math.abs(v)/mx*50,tag=i<2?'Strong':i>=list.length-2?'Weak':'';
     return `<div class="fxr"><b>${c}</b><div class="fxt"><i class="${v>=0?'fxp':'fxn'}" style="${v>=0?'left':'right'}:50%;width:${pw.toFixed(1)}%"></i></div><span class="${v>0?'win':v<0?'loss':''}">${v>0?'+':v<0?'−':''}${Math.abs(v).toFixed(2)}%</span><small class="muted">${tag}</small></div>`}).join('');
@@ -1132,7 +1187,7 @@ function strengthCard(){
   <div class="muted" style="font-size:12px;margin:6px 0 8px">Average move of each currency against the other seven over the last ${FXL[w]||w}. ${fxd.stale?'Showing the last saved update.':''}</div>
   ${watch.length?`<b style="font-size:14px">Pairs to watch</b><div class="links">${watch.map(x=>`<a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent('FX:'+x.pair)}" target="_blank" rel="noopener">${x.act} ${x.pair}</a>`).join('')}</div><div class="muted" style="font-size:12px">Strongest against weakest. This is context, not a trade signal.</div>`:''}
   ${fxd.closed?'<div class="note" style="margin:8px 0 0">Forex is closed for the weekend, so this is the last update from Friday’s close. Updates resume on Sunday evening (22:00 UTC).</div>':''}
-  <div class="muted" style="font-size:12px;margin-top:8px">${fxd.source==='twelvedata'?'Hourly prices':'Daily central bank rates'} · data to ${esc(fxd.asOf||'')} · updated ${when} ${tzName()} · refreshes every hour on weekdays.${fxd.note?' '+esc(fxd.note):''}${fxErr?' '+esc(fxErr):''}</div>
+  <div class="muted" style="font-size:12px;margin-top:8px">${fxd.source!=='ecb'?'Hourly prices':'Daily central bank rates'} · data to ${esc(fxd.asOf||'')} · updated ${when} ${tzName()} · refreshes every hour on weekdays.${fxd.note?' '+esc(fxd.note):''}${fxErr?' '+esc(fxErr):''}</div>
   ${fxd.source==='ecb'?`<details style="margin-top:6px"><summary class="muted" style="font-size:13px;cursor:pointer">Get hourly updates</summary><ol class="gl2" style="font-size:13px"><li>Create a free key at twelvedata.com (800 requests a day is included).</li><li>In Supabase open Edge Functions, then Secrets, and add <b>TWELVE_DATA_KEY</b> with your key.</li><li>Tap Refresh here after an hour. The app then shows 1 hour and 4 hour strength.</li></ol></details>`:''}</div>`;
 }
 const DIRP=['EURUSD','GBPUSD','USDJPY','USDCHF','AUDUSD','USDCAD','NZDUSD'],DIRT=[['1h','1H'],['4h','4H'],['1d','D1']];
@@ -1141,7 +1196,7 @@ function directionCard(){
   const head=`<div class="row"><b>Market direction</b><span class="muted" style="font-size:13px">1H · 4H · D1</span></div>`;
   if(!user)return `<div class="card">${head}<p class="muted" style="margin:6px 0 0">Sign in to see the trend of the major pairs.</p></div>`;
   if(!fxd||!fxd.direction)return `<div class="card">${head}<p class="muted" style="margin:6px 0 0">${fxErr?esc(fxErr):'Loading…'}</p></div>`;
-  const D=fxd.direction,hourly=fxd.source==='twelvedata';
+  const D=fxd.direction,hourly=fxd.source!=='ecb';
   const rows=DIRP.map(p=>{const v=D[p]||{},ds=DIRT.map(([k])=>v[k]?v[k].d:null).filter(Boolean);
     const bias=ds.length>=2&&ds.every(x=>x==='bull')?['All bullish','win']:ds.length>=2&&ds.every(x=>x==='bear')?['All bearish','loss']:ds.length?['Mixed','muted']:['',''];
     return `<tr><td><a class="plk" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent('FX:'+p)}" target="_blank" rel="noopener">${p}</a><div class="${bias[1]}" style="font-size:11px">${bias[0]}</div></td>${DIRT.map(([k])=>`<td>${dirChip(v[k])}</td>`).join('')}</tr>`}).join('');
@@ -1294,7 +1349,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-gtf],[data-gref],[data-ggo],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1305,6 +1360,7 @@ document.addEventListener('click',e=>{
   else if(D.gcsv){downloadSheet();return}
   else if(D.fxr){fxAt=0;fetchFx()}
   else if(D.cotr){cotAt=0;fetchCot()}
+  else if(D.pa){({on:paOn,off:paOff,test:paTest,save:paSave})[D.pa]()}
   else if(D.gtf){gbTf=D.gtf;render()}
   else if(D.gref){gbAt=0;fetchGold()}
   else if(D.ggo){S.lv={...(S.lv||{}),cur:'XAUUSD',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='XAUUSD';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
