@@ -1178,9 +1178,49 @@ async function fetchGold(){
   if(!user||gbBusy)return;gbBusy=true;
   try{const r=await api('/functions/v1/gold-bias',{method:'POST',body:'{}'},true);if(!r||!r.tf||!r.tf['4h']||!r.levels)throw new Error('Gold data is unavailable right now.');gb=r;gbErr='';gbAt=Date.now()}
   catch(x){gbErr=isNet(x)?'Cannot reach the server. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Gold data is unavailable right now.');gbAt=Date.now()-5*60*1000}
-  gbBusy=false;if(tab==='ch')render();
+  gbBusy=false;if(tab==='ch')render();maybeGai();
 }
-function maybeGold(){if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold()}}
+function maybeGold(){if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
+// AI worker: Claude checks the gold bias against your conditions (gold-verifier Edge Function).
+// Runs by itself when the gold picture changes (bias, COT, trend, candle or price reaching a level) and at least every 2 hours
+// while the Charts tab is open and the market is open; Re-check runs it now.
+let gai=null,gaiErr='',gaiBusy=false,gaiFail=0;try{gai=JSON.parse(localStorage.getItem('tjgai')||'null')}catch(e){}
+function gaiSig(g){
+  if(!g||!g.tf)return '';const L=g.levels||{},a=L.atr4h||0,c=g.candles||{};
+  const zone=!a?'':L.price<=L.support+0.6*a?'S':L.price>=L.resistance-0.6*a?'R':'M';
+  return [g.bias,g.cot&&g.cot.bias,g.tf['4h'].gold.trend,g.tf['1h'].gold.trend,g.tf['4h'].dxy.trend,c['4h']&&c['4h'].n+c['4h'].ago,c['1h']&&c['1h'].n,zone].join('|');
+}
+async function fetchGai(){
+  if(!user||gaiBusy||!gb)return;gaiBusy=true;gaiErr='';if(tab==='ch')render();
+  try{const r=await api('/functions/v1/gold-verifier',{method:'POST',body:JSON.stringify({gold:gb,levels:paLv(pa.lv)})},true);
+    if(!r||!r.verdict)throw new Error('The gold verifier is unavailable right now.');r.sig=gaiSig(gb);gai=r;try{localStorage.setItem('tjgai',JSON.stringify(r))}catch(e){}}
+  catch(x){gaiErr=isNet(x)?'Cannot reach the gold verifier.':x.status===401?'Please sign in again.':(x.message||'The gold verifier is unavailable right now.');gaiFail=Date.now()}
+  gaiBusy=false;if(tab==='ch')render();
+}
+function maybeGai(){
+  if(!user||tab!=='ch'||gaiBusy||!gb||gb.stale||Date.now()-gaiFail<10*60*1000)return;
+  const closed=gb.lastBar&&Date.now()-Date.parse(gb.lastBar)>3*3600*1000,age=gai?Date.now()-Date.parse(gai.checked_at||0):1e12;
+  if(!gai||(!closed&&((gai.sig!==gaiSig(gb)&&age>15*60*1000)||age>2*3600*1000)))fetchGai();
+}
+function gaiCard(){
+  if(!user||!gb)return '';
+  const head=`<div class="bar" style="margin-top:10px;border-top:1px solid #1e2a45;padding-top:10px"><b>🧠 AI check: your conditions</b><button data-gai="1" ${gaiBusy?'disabled':''} aria-label="Re-check">${gaiBusy?'Checking…':'Re-check'}</button></div>`;
+  if(!gai)return head+`<p class="muted" style="font-size:13px;margin:4px 0 0">${gaiErr?esc(gaiErr):'Claude is checking gold against your conditions…'}</p>`;
+  const V={confirmed:['Confirmed','win'],developing:['Developing',''],not_confirmed:['Not confirmed','muted'],conflict:['Chart against the idea','loss'],no_idea:['No idea yet','muted']};
+  const [vl,vc]=V[gai.verdict]||[gai.verdict,''];
+  const C=[['cot','COT bias'],['structure','4H structure'],['dollar','Dollar (DXY)'],['level','Support / resistance'],['candle','Candle']];
+  const age=Math.max(0,Math.round((Date.now()-Date.parse(gai.checked_at))/60000)),ago=age<1?'just now':age<120?age+' min ago':Math.round(age/60)+' h ago';
+  const old=gai.sig&&gai.sig!==gaiSig(gb);
+  const rows=gai.action?C.map(([k,l])=>{const c=gai[k]||{};return `<div class="row" style="font-size:13px;align-items:flex-start"><span class="${c.ok?'win':'muted'}" style="white-space:nowrap">${c.ok?'✓':'·'} ${l}</span><span class="muted" style="text-align:right;max-width:68%">${esc(c.note||'')}</span></div>`}).join(''):'';
+  return head+`<div class="row" style="margin-top:4px"><b class="${gai.action==='Buy'?'win':gai.action==='Sell'?'loss':''}">${gai.action?esc(gai.action)+' gold':'Gold'}${gai.source==='chart'?' <small class="muted">(from the chart, COT is neutral)</small>':''}</b><b class="${vc}" style="font-size:13px">${esc(vl)}</b></div>
+  <p style="font-size:13px;margin:4px 0">${esc(gai.summary||'')}</p>${rows}
+  ${gai.watch_for&&gai.verdict!=='confirmed'?`<div style="font-size:13px;margin-top:4px"><span class="muted">Watch for:</span> ${esc(gai.watch_for)}</div>`:''}
+  ${gai.invalid_if?`<div style="font-size:13px"><span class="muted">Wrong if:</span> ${esc(gai.invalid_if)}</div>`:''}
+  ${gai.risk?`<div class="muted" style="font-size:12px">⚠ ${esc(gai.risk)}</div>`:''}
+  ${gai.rule_mismatch?'<div class="muted" style="font-size:12px">The AI read the chart differently from the terminal\'s rules here. Check the chart yourself.</div>':''}
+  ${gaiErr?`<p class="loss" style="font-size:12px;margin:4px 0 0">${esc(gaiErr)} Showing the last check.</p>`:''}
+  <p class="muted" style="font-size:12px;margin:6px 0 0">Checked ${ago} at price ${esc(String(gai.price??''))}${old?' · the chart has changed since, a new check runs shortly':''}. Claude checks COT bias, 4H structure, the dollar, support or resistance and a confirming candle, the same rules as your alerts. A review aid, not financial advice.</p>`;
+}
 setInterval(()=>{if(!document.hidden)maybeGold()},60000);
 function spark(a,color){
   if(!a||a.length<2)return '';const mn=Math.min(...a),mx=Math.max(...a),r=mx-mn||1;
@@ -1277,6 +1317,7 @@ function goldCard(){
     <div class="gr"><span class="muted">Support / resistance (4H)</span><b>${L.support} / ${L.resistance}</b></div>
     ${L.flip?`<div class="gr"><span class="muted">Idea is wrong if price ${gb.bias==='bullish'?'falls below':'rises above'}</span><b>${L.flip}</b></div><div class="gr"><span class="muted">First target (1.5 × 4H range)</span><b>${L.target}</b></div>`:'<div class="muted" style="font-size:13px;margin-top:6px">No clear direction. Waiting for the 4H chart to pick a side is a valid choice.</div>'}
     ${goldCandle(gb)}
+    ${gaiCard()}
     <div class="gl"><button data-ggo="1">Show gold chart</button></div>${alertBox()}
     <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'Market is closed, so this reads the last prices of the week. ':''}Updated ${ago<1?'just now':ago+' min ago'}${gb.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on gold and the dollar index. The price feed is ${gb.sources&&gb.sources.gold==='GC=F'?'COMEX gold futures, so levels can differ a few dollars from your broker\'s XAUUSD':'spot gold'}. It is a bias to help your plan, not a guaranteed signal and not financial advice.</p>`;
   }
@@ -1463,7 +1504,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-gtf],[data-gref],[data-gai],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1478,6 +1519,7 @@ document.addEventListener('click',e=>{
   else if(D.plr){plAt=0;fetchPl()}
   else if(D.gtf){gbTf=D.gtf;render()}
   else if(D.gref){gbAt=0;fetchGold()}
+  else if(D.gai){gaiFail=0;fetchGai();return}
   else if(D.ggo){S.lv={...(S.lv||{}),cur:'XAUUSD',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='XAUUSD';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
   else if(D.fxw){fxw=D.fxw}
   else if(D.reset)return openReset();
