@@ -1066,6 +1066,12 @@ function candleConfirm(want,p4,p1){
   const c=[];if(p4&&p4.d===want&&p4.ago<=1)c.push({tf:'4H',...p4});if(p1&&p1.d===want&&p1.ago<=2)c.push({tf:'1H',...p1});
   return c;
 }
+// break-and-retest: an old level was broken and price came back to test it from the other side
+function retestTxt(want,r4,r1){
+  const c=[];if(r4&&r4.d===want&&r4.ago<=24)c.push(['4H',r4]);if(r1&&r1.d===want&&r1.ago<=36)c.push(['1H',r1]);
+  if(c.length)return {ok:true,t:c.map(([tf,r])=>`${r.n} at ${r.lvl} on ${tf}`).join(' · ')};
+  return {ok:false,t:'Not yet. No break and retest of a level is seen.'};
+}
 function candleTxt(want,p4,p1){
   const c=candleConfirm(want,p4,p1);
   if(c.length)return {ok:true,t:c.map(x=>`${x.n} on ${x.tf} (${patAgo(x.ago)})`).join(' · ')};
@@ -1084,11 +1090,45 @@ function sigList(v){
       const tg=far>=0.8*a?(buy?d.resistance:d.support):(buy?d.price+1.5*a:d.price-1.5*a);
       const risk=Math.abs(d.price-inv),rr=risk>0?Math.abs(tg-d.price)/risk:0;
       const stretched=buy?d.rsi4>=70:d.rsi4<=30;
-      sig.push({pair:x.pair,act:x.act,b:x.b,q:x.q,gap,c:d,inv:rd(inv),tg:rd(tg),rr:+rr.toFixed(1),stretched,cf:candleTxt(want,d.pat4,d.pat1)});
+      sig.push({pair:x.pair,act:x.act,b:x.b,q:x.q,gap,c:d,inv:rd(inv),tg:rd(tg),rr:+rr.toFixed(1),stretched,cf:candleTxt(want,d.pat4,d.pat1),rt:retestTxt(want,d.rt4,d.rt1)});
     }else wait.push({pair:x.pair,act:x.act});
   }
-  sig.sort((a,b)=>(b.cf.ok-a.cf.ok)||(b.gap-a.gap));
+  sig.sort((a,b)=>((b.cf.ok+b.rt.ok)-(a.cf.ok+a.rt.ok))||(b.gap-a.gap));
   return {sig,wait};
+}
+
+const MAJ7=['EURUSD','GBPUSD','AUDUSD','NZDUSD','USDJPY','USDCAD','USDCHF'];
+// Watcher bot: the same checks the server runs every 5 minutes, shown step by step for each major pair
+function watchRows(v){
+  if(!pl||!pl.pairs||!cotd||!cotd.items)return null;const it=cotd.items,rows=[];
+  for(const pair of MAJ7){
+    const d=pl.pairs[pair],b=it[pair.slice(0,3)],q=it[pair.slice(3)];if(!d||!b||!q)continue;
+    const gap=b.score-q.score,buy=gap>0,want=buy?'bull':'bear',opp=buy?'bear':'bull',a=d.atr||0;
+    const cot=Math.abs(gap)>=0.4,str=cot&&d.t4===want&&d.t1!==opp;
+    const loc=cot&&a>0&&(buy?d.price>=d.support-0.25*a&&d.price<=d.support+0.6*a:d.price<=d.resistance+0.25*a&&d.price>=d.resistance-0.6*a);
+    const cd=cot&&candleConfirm(want,d.pat4,d.pat1).length>0,rt=cot&&retestTxt(want,d.rt4,d.rt1).ok;
+    const steps=[['COT',cot],['Structure',str],['Level',loc],['Candle',cd],['Retest',rt]];
+    const core=cot&&str&&loc&&cd,n=[cot,str,loc,cd].filter(Boolean).length;
+    let wait='';
+    if(!cot)wait='No clear COT gap, so the bot is not watching this pair.';
+    else if(!str)wait=`COT says ${buy?'Buy':'Sell'}, but the ${d.t4===want?'1H':'4H'} chart is not with it yet.`;
+    else if(!loc)wait=`Waiting for price to reach ${buy?'support '+d.support:'resistance '+d.resistance}.`;
+    else if(!cd)wait='Price is at the level. Waiting for a confirming candle.';
+    else wait=rt?'All conditions met, with a retest.':'All four conditions met.';
+    rows.push({pair,act:cot?(buy?'Buy':'Sell'):'—',steps,core,n:cot?n:-1,wait});
+  }
+  return rows.sort((x,y)=>(y.core-x.core)||(y.n-x.n));
+}
+function botCard(v){
+  const head='<div class="bar"><b>🤖 Watcher bot: 7 major pairs</b></div>';
+  const r=watchRows(v);
+  if(!r)return `<div class="card">${head}<p class="muted" style="margin:0">${plErr?esc(plErr):'Reading the COT report and the pair charts…'}</p></div>`;
+  const age=pl.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(pl.updated_at))/60000)):0;
+  const ready=r.filter(x=>x.core).length;
+  const rows=r.map(x=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><b class="${x.act==='Buy'?'win':x.act==='Sell'?'loss':'muted'}">${x.act==='—'?'':x.act+' '}${x.pair}</b>${x.core?'<span class="tg dg">Alert-ready</span>':''}</div>
+    <div style="margin:4px 0 2px">${x.steps.map(([l,ok])=>`<span class="tg ${ok?'':'muted'}" style="${ok?'color:var(--win);border-color:var(--win)':''}">${ok?'✓':'·'} ${l}</span>`).join('')}</div>
+    <div class="muted" style="font-size:13px">${esc(x.wait)}</div></div>`).join('');
+  return `<div class="card">${head}<p class="muted" style="font-size:13px;margin:0 0 4px">${ready?`<b class="win">${ready} pair${ready>1?'s are':' is'} ready.</b> `:'No pair has all four conditions yet. '}The bot checks every 5 minutes while forex is open and sends a phone alert when COT, structure, level and candle all agree. Last read ${age} min ago.</p>${rows}</div>`;
 }
 function sigCard(v){
   const head='<div class="bar"><b>Signals: COT and chart agree</b><button data-plr="1" aria-label="Refresh">↻</button></div>';
@@ -1101,10 +1141,11 @@ function sigCard(v){
     <div class="row" style="font-size:14px"><span class="muted">Idea is wrong if price goes ${x.act==='Buy'?'below':'above'}</span><b>${x.inv}</b></div>
     <div class="row" style="font-size:14px"><span class="muted">First target · reward to risk</span><b>${x.tg} · ${x.rr}:1</b></div>
     <div class="row" style="font-size:14px;align-items:flex-start"><span class="muted">Candle confirmation</span><b class="${x.cf.ok?'win':'muted'}" style="text-align:right;max-width:62%">${x.cf.ok?'✓ ':''}${esc(x.cf.t)}</b></div>
+    <div class="row" style="font-size:14px;align-items:flex-start"><span class="muted">Retest</span><b class="${x.rt.ok?'win':'muted'}" style="text-align:right;max-width:62%">${x.rt.ok?'✓ ':''}${esc(x.rt.t)}</b></div>
     ${x.stretched?'<div class="muted" style="font-size:12px">The 4H chart is already stretched (RSI). A pullback to the support or resistance is a safer entry than chasing.</div>':''}</div>`).join(''):'<p class="muted" style="margin:0">No pair has both the COT and the 4H chart agreeing right now. Waiting is also a position.</p>';
   const w=r.wait.length?`<p class="muted" style="font-size:12px;margin:8px 0 0">COT agrees but the chart does not yet: ${r.wait.map(x=>x.act+' '+x.pair).join(', ')}.</p>`:'';
   const age=pl.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(pl.updated_at))/60000)):0;
-  return `<div class="card">${head}${items}${w}<p class="muted" style="font-size:12px;margin:8px 0 0">A pair is listed only when the weekly COT says one currency is strong and the other weak, and the 4H chart trend points the same way. Levels are the 4H swing high and low of the last 20 candles. Candle confirmation looks for engulfing, hammer or shooting star and morning or evening star on the last closed candles. Prices updated ${age<1?'just now':age+' min ago'}${pl.stale?' (latest refresh failed)':''}. These are ideas, not financial advice.</p></div>`;
+  return `<div class="card">${head}${items}${w}<p class="muted" style="font-size:12px;margin:8px 0 0">A pair is listed only when the weekly COT says one currency is strong and the other weak, and the 4H chart trend points the same way. Levels are the 4H swing high and low of the last 20 candles. Retest means price broke an earlier swing level, moved away, then came back to test it and held. Candle confirmation looks for engulfing, hammer or shooting star and morning or evening star on the last closed candles. Prices updated ${age<1?'just now':age+' min ago'}${pl.stale?' (latest refresh failed)':''}. These are ideas, not financial advice.</p></div>`;
 }
 
 function vCot(){
@@ -1125,6 +1166,7 @@ function vCot(){
   <div class="card"><b>Ideas for the week</b><div style="margin-top:6px">${recs}</div>
   <div style="margin-top:6px;border-top:1px solid var(--line);padding-top:4px">${cm('XAU','Gold')}${cm('US30','US30')}</div>
   <p class="muted" style="font-size:12px;margin:8px 0 0">These are ideas from positioning only, not advice. Positions are as of Tuesday, so check your own chart, news and risk limits before entering.</p></div>
+  ${botCard(v)}
   ${sigCard(v)}
   ${['XAU','US30'].filter(k=>it[k]).map(k=>cotCard(k,it[k])).join('')}
   <h3 style="margin:14px 0 6px">Currencies</h3>${v.rank.map(k=>cotCard(k,it[k])).join('')}
@@ -1146,7 +1188,7 @@ function spark(a,color){
   return `<svg viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`;
 }
 
-let pa={ok:null,on:false,busy:false,msg:'',lv:'',ep:'',gold:true,pairs:true};
+let pa={ok:null,on:false,busy:false,msg:'',lv:'',ep:'',gold:true,pairs:true,rt:false};
 const paSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 function u8(b){const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))}
 const paLv=t=>[...new Set(String(t||'').split(/[,\s]+/).map(Number).filter(n=>n>=100&&n<=100000))].slice(0,10);
@@ -1155,7 +1197,7 @@ const paUp=()=>{if(tab==='ch')render()};
 async function paInit(){
   if(pa.ok!==null||!user)return;pa.ok=paSupported();
   if(pa.ok){try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
-    if(sub){pa.ep=sub.endpoint;const st=await paApi({action:'status',endpoint:sub.endpoint});pa.on=!!st.on;if(st.prefs){pa.lv=(st.prefs.levels||[]).join(', ');pa.gold=st.prefs.gold!==false;pa.pairs=st.prefs.pairs!==false}}}catch(e){}}
+    if(sub){pa.ep=sub.endpoint;const st=await paApi({action:'status',endpoint:sub.endpoint});pa.on=!!st.on;if(st.prefs){pa.lv=(st.prefs.levels||[]).join(', ');pa.gold=st.prefs.gold!==false;pa.pairs=st.prefs.pairs!==false;pa.rt=st.prefs.rt===true}}}catch(e){}}
   paUp();
 }
 async function paOn(){
@@ -1186,7 +1228,7 @@ async function paTest(){
 }
 async function paSave(){
   const i=$('#pa_lv');if(i)pa.lv=i.value;const l=paLv(pa.lv);pa.lv=l.join(', ');pa.busy=true;paUp();
-  try{await paApi({action:'prefs',endpoint:pa.ep,prefs:{gold:pa.gold,pairs:pa.pairs,levels:l}});pa.msg='Saved.'+(l.length?' Gold alerts also at '+l.join(', ')+'.':'')}
+  try{await paApi({action:'prefs',endpoint:pa.ep,prefs:{gold:pa.gold,pairs:pa.pairs,rt:!!pa.rt,levels:l}});pa.msg='Saved.'+(l.length?' Gold alerts also at '+l.join(', ')+'.':'')}
   catch(x){pa.msg=x.message||'Could not save.'}
   pa.busy=false;paUp();
 }
@@ -1199,7 +1241,7 @@ function alertBox(){
   if(pa.ok===false)b='<p class="muted" style="font-size:13px;margin:0">This browser cannot show phone alerts. On Android use Chrome. On iPhone, open the site in Safari, choose Share → Add to Home Screen, then open it from the home screen.</p>';
   else if(pa.ok===null)b='<p class="muted" style="font-size:13px;margin:0">Checking alerts…</p>';
   else if(!pa.on)b=`<p class="muted" style="font-size:13px;margin:0 0 6px">Get a message on this phone when gold reaches or breaks the major support or resistance, and when a major pair lines up with the COT bias, the 4H trend, a support or resistance level and a confirming candle.</p><div class="gl" style="margin-top:0"><button data-pa="on" ${pa.busy?'disabled':''}>🔔 Turn on alerts on this phone</button></div>${m}`;
-  else b=`<div class="gr" style="border-top:0;padding-top:0"><span>🔔 Alerts are <b>on</b> for this phone</span></div><label class="ick" style="margin:6px 0 0;color:#e8eefc"><input type="checkbox" data-pap="gold" ${pa.gold?'checked':''}> Gold at major support or resistance</label><label class="ick" style="margin:2px 0 0;color:#e8eefc"><input type="checkbox" data-pap="pairs" ${pa.pairs?'checked':''}> Major pair setups: COT bias + market structure + support or resistance + candle confirmation</label><label style="margin:6px 0 0;color:#9fb0d0">Extra gold price levels to watch (optional)<input id="pa_lv" inputmode="decimal" placeholder="e.g. 3700, 3600" value="${esc(pa.lv)}"></label><div class="gl"><button data-pa="save" ${pa.busy?'disabled':''}>Save levels</button><button data-pa="test" ${pa.busy?'disabled':''}>Send test alert</button><button data-pa="off" ${pa.busy?'disabled':''}>Turn off</button></div>${m}`;
+  else b=`<div class="gr" style="border-top:0;padding-top:0"><span>🔔 Alerts are <b>on</b> for this phone</span></div><label class="ick" style="margin:6px 0 0;color:#e8eefc"><input type="checkbox" data-pap="gold" ${pa.gold?'checked':''}> Gold at major support or resistance</label><label class="ick" style="margin:2px 0 0;color:#e8eefc"><input type="checkbox" data-pap="pairs" ${pa.pairs?'checked':''}> Major pair setups: COT bias + market structure + support or resistance + candle confirmation</label><label class="ick" style="margin:2px 0 0;color:#e8eefc"><input type="checkbox" data-pap="rt" ${pa.rt?'checked':''}> Only alert when a retest is also seen (fewer, stronger alerts)</label><label style="margin:6px 0 0;color:#9fb0d0">Extra gold price levels to watch (optional)<input id="pa_lv" inputmode="decimal" placeholder="e.g. 3700, 3600" value="${esc(pa.lv)}"></label><div class="gl"><button data-pa="save" ${pa.busy?'disabled':''}>Save levels</button><button data-pa="test" ${pa.busy?'disabled':''}>Send test alert</button><button data-pa="off" ${pa.busy?'disabled':''}>Turn off</button></div>${m}`;
   return `<div style="border-top:1px solid #1e2a45;margin-top:10px;padding-top:10px">${b}</div>`;
 }
 
