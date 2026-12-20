@@ -1029,7 +1029,7 @@ async function fetchCot(){
   catch(x){cotErr=isNet(x)?'Cannot reach the COT service. Check your connection.':x.status===401?'Please sign in again.':(x.message||'The COT report is unavailable right now.');cotAt=Date.now()-25*60*1000}
   cotBusy=false;if(tab==='cot')render();
 }
-function maybeCot(){if(user&&tab==='cot'){maybePl();if(!cotBusy&&Date.now()-cotAt>30*60*1000)fetchCot()}}
+function maybeCot(){if(user&&tab==='cot'){maybePl();maybeAv();if(!cotBusy&&Date.now()-cotAt>30*60*1000)fetchCot()}}
 function cotView(items){
   const fx=['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD'].filter(k=>items[k]);
   const rank=[...fx].sort((a,b)=>items[b].score-items[a].score);
@@ -1130,6 +1130,40 @@ function botCard(v){
     <div class="muted" style="font-size:13px">${esc(x.wait)}</div></div>`).join('');
   return `<div class="card">${head}<p class="muted" style="font-size:13px;margin:0 0 4px">${ready?`<b class="win">${ready} pair${ready>1?'s are':' is'} ready.</b> `:'No pair has all four conditions yet. '}The bot checks every 5 minutes while forex is open and sends a phone alert when COT, structure, level and candle all agree. Last read ${age} min ago.</p>${rows}</div>`;
 }
+// AI worker: Claude verifies each COT signal against the chart conditions (cot-verifier Edge Function).
+// Runs by itself when a new COT report arrives and again once a 4H candle has passed; Re-check runs it now.
+let av=null,avErr='',avBusy=false;try{av=JSON.parse(localStorage.getItem('tjav')||'null')}catch(e){}
+async function fetchAv(){
+  if(!user||avBusy||!cotd||!pl||!pl.pairs)return;avBusy=true;avErr='';if(tab==='cot')render();
+  try{const r=await api('/functions/v1/cot-verifier',{method:'POST',body:JSON.stringify({cot:{date:cotd.date,items:cotd.items},charts:{updated_at:pl.updated_at,pairs:pl.pairs}})},true);
+    if(!r||!Array.isArray(r.signals))throw new Error('The signal verifier is unavailable right now.');av=r;try{localStorage.setItem('tjav',JSON.stringify(r))}catch(e){}}
+  catch(x){avErr=isNet(x)?'Cannot reach the signal verifier.':x.status===401?'Please sign in again.':(x.message||'The signal verifier is unavailable right now.');avFail=Date.now()}
+  avBusy=false;if(tab==='cot')render();
+}
+let avFail=0;
+function maybeAv(){
+  if(!user||tab!=='cot'||avBusy||!cotd||!pl||!pl.pairs||Date.now()-avFail<10*60*1000)return;
+  if(!av||av.cot_date!==cotd.date||Date.now()-Date.parse(av.checked_at||0)>4*60*60*1000)fetchAv();
+}
+function avCard(){
+  const head=`<div class="bar"><b>🧠 AI signal verifier</b><button data-avr="1" ${avBusy?'disabled':''} aria-label="Re-check">${avBusy?'Checking…':'Re-check'}</button></div>`;
+  if(!av||(cotd&&av.cot_date!==cotd.date&&avBusy))return `<div class="card">${head}<p class="muted" style="margin:0">${avErr?esc(avErr):avBusy?'Claude is checking each COT signal against its chart…':'Waiting for the COT report and the pair charts…'}</p></div>`;
+  const V={confirmed:['Confirmed','win'],developing:['Developing',''],not_confirmed:['Not confirmed','muted'],conflict:['Chart against COT','loss']};
+  const C=[['structure','Structure'],['level','Level'],['candle','Candle'],['retest','Retest']];
+  const age=Math.max(0,Math.round((Date.now()-Date.parse(av.checked_at))/60000)),ago=age<1?'just now':age<120?age+' min ago':Math.round(age/60)+' h ago';
+  const ord={confirmed:0,developing:1,not_confirmed:2,conflict:3};
+  const rows=[...av.signals].sort((a,b)=>(ord[a.verdict]-ord[b.verdict])||(b.cot_gap-a.cot_gap)).map(s=>{const [vl,vc]=V[s.verdict]||[s.verdict,''];
+    return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><b class="${s.action==='Buy'?'win':'loss'}">${esc(s.action)} ${esc(s.pair)}</b><b class="${vc}" style="font-size:13px">${esc(vl)}</b></div>
+    <div class="muted" style="font-size:12px">COT gap ${Number(s.cot_gap).toFixed(2)} · price ${esc(String(s.price))}</div>
+    ${C.map(([k,l])=>{const c=s[k]||{};return `<div class="row" style="font-size:13px;align-items:flex-start"><span class="${c.ok?'win':'muted'}">${c.ok?'✓':'·'} ${l}</span><span class="muted" style="text-align:right;max-width:70%">${esc(c.note||'')}</span></div>`}).join('')}
+    ${s.watch_for&&s.verdict!=='confirmed'?`<div style="font-size:13px;margin-top:2px"><span class="muted">Watch for:</span> ${esc(s.watch_for)}</div>`:''}
+    ${s.invalid_if?`<div style="font-size:13px"><span class="muted">Wrong if:</span> ${esc(s.invalid_if)}</div>`:''}
+    ${s.risk?`<div class="muted" style="font-size:12px">⚠ ${esc(s.risk)}</div>`:''}
+    ${s.rule_mismatch?'<div class="muted" style="font-size:12px">The AI read the chart differently from the watcher bot here. Check the chart yourself.</div>':''}</div>`}).join('');
+  return `<div class="card">${head}<p style="font-size:13px;margin:0 0 4px">${esc(av.summary||'')}</p>${rows}
+  ${avErr?`<p class="loss" style="font-size:12px;margin:6px 0 0">${esc(avErr)} Showing the last check.</p>`:''}
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Claude checks every COT signal (gap ${'≥'} 0.4) against the 4H and 1H chart: structure, support or resistance, candle and retest. It runs by itself when a new COT report arrives and every 4 hours while this tab is open. COT report ${esc(av.cot_date||'')} · checked ${ago}. A review aid, not financial advice.</p></div>`;
+}
 function sigCard(v){
   const head='<div class="bar"><b>Signals: COT and chart agree</b><button data-plr="1" aria-label="Refresh">↻</button></div>';
   if(!pl)return `<div class="card">${head}<p class="muted" style="margin:0">${plErr?esc(plErr):'Reading the pair charts…'}</p></div>`;
@@ -1167,6 +1201,7 @@ function vCot(){
   <div style="margin-top:6px;border-top:1px solid var(--line);padding-top:4px">${cm('XAU','Gold')}${cm('US30','US30')}</div>
   <p class="muted" style="font-size:12px;margin:8px 0 0">These are ideas from positioning only, not advice. Positions are as of Tuesday, so check your own chart, news and risk limits before entering.</p></div>
   ${botCard(v)}
+  ${avCard()}
   ${sigCard(v)}
   ${['XAU','US30'].filter(k=>it[k]).map(k=>cotCard(k,it[k])).join('')}
   <h3 style="margin:14px 0 6px">Currencies</h3>${v.rank.map(k=>cotCard(k,it[k])).join('')}
@@ -1504,7 +1539,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-gtf],[data-gref],[data-gai],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1517,6 +1552,7 @@ document.addEventListener('click',e=>{
   else if(D.cotr){cotAt=0;fetchCot()}
   else if(D.pa){({on:paOn,off:paOff,test:paTest,save:paSave})[D.pa]()}
   else if(D.plr){plAt=0;fetchPl()}
+  else if(D.avr){avFail=0;fetchAv();return}
   else if(D.gtf){gbTf=D.gtf;render()}
   else if(D.gref){gbAt=0;fetchGold()}
   else if(D.gai){gaiFail=0;fetchGai();return}
