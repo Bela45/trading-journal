@@ -1029,7 +1029,7 @@ async function fetchCot(){
   catch(x){cotErr=isNet(x)?'Cannot reach the COT service. Check your connection.':x.status===401?'Please sign in again.':(x.message||'The COT report is unavailable right now.');cotAt=Date.now()-25*60*1000}
   cotBusy=false;if(tab==='cot')render();
 }
-function maybeCot(){if(user&&tab==='cot'&&!cotBusy&&Date.now()-cotAt>30*60*1000)fetchCot()}
+function maybeCot(){if(user&&tab==='cot'){maybePl();if(!cotBusy&&Date.now()-cotAt>30*60*1000)fetchCot()}}
 function cotView(items){
   const fx=['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD'].filter(k=>items[k]);
   const rank=[...fx].sort((a,b)=>items[b].score-items[a].score);
@@ -1037,7 +1037,7 @@ function cotView(items){
   const pairs=[];
   for(const p of FXP){const b=p.slice(0,3),q=p.slice(3);if(!items[b]||!items[q])continue;
     const d=items[b].score-items[q].score;pairs.push({pair:p,act:d>=0?'Buy':'Sell',d:Math.abs(d),b,q})}
-  out.pairs=pairs.filter(x=>x.d>=0.4).sort((a,b)=>b.d-a.d).slice(0,5);
+  out.pairsAll=pairs.filter(x=>x.d>=0.4).sort((a,b)=>b.d-a.d);out.pairs=out.pairsAll.slice(0,5);
   return out;
 }
 const fmN=n=>(n<0?'−':'+')+Math.abs(Math.round(n)).toLocaleString('en');
@@ -1049,6 +1049,47 @@ function cotCard(k,it){
   <div class="row"><span class="muted">Position vs last year</span><b>${it.idx}/100</b></div>
   <div class="cotbar" role="img" aria-label="Position ${it.idx} out of 100 compared with the past year"><i style="width:${it.idx}%"></i></div>
   ${it.crowded?`<div class="muted" style="font-size:12px;margin-top:4px">Positioning is ${it.crowded}. Trends can reverse from extremes, so be careful chasing it.</div>`:''}</div>`;
+}
+
+let pl=null,plErr='',plAt=0,plBusy=false;
+async function fetchPl(){
+  if(!user||plBusy)return;plBusy=true;
+  try{const r=await api('/functions/v1/pair-levels',{method:'POST',body:'{}'},true);if(!r||!r.pairs)throw new Error('Pair prices are unavailable right now.');pl=r;plErr='';plAt=Date.now()}
+  catch(x){plErr=isNet(x)?'Cannot reach the server.':(x.message||'Pair prices are unavailable right now.');plAt=Date.now()-20*60*1000}
+  plBusy=false;if(tab==='cot')render();
+}
+function maybePl(){if(user&&tab==='cot'&&!plBusy&&Date.now()-plAt>20*60*1000)fetchPl()}
+// COT says one currency is strong and one is weak; only keep the pair when the 4H chart agrees
+function sigList(v){
+  if(!pl||!pl.pairs)return null;const sig=[],wait=[];
+  for(const x of v.pairsAll||[]){
+    const d=pl.pairs[x.pair];if(!d)continue;const gap=x.d,buy=x.act==='Buy',want=buy?'bull':'bear',opp=buy?'bear':'bull';
+    if(d.t4===want&&d.t1!==opp){
+      const dg=d.price>20?3:5,rd=n=>+n.toFixed(dg),a=d.atr||0;
+      const inv=buy?d.support-0.25*a:d.resistance+0.25*a;
+      const far=buy?d.resistance-d.price:d.price-d.support;
+      const tg=far>=0.8*a?(buy?d.resistance:d.support):(buy?d.price+1.5*a:d.price-1.5*a);
+      const risk=Math.abs(d.price-inv),rr=risk>0?Math.abs(tg-d.price)/risk:0;
+      const stretched=buy?d.rsi4>=70:d.rsi4<=30;
+      sig.push({pair:x.pair,act:x.act,b:x.b,q:x.q,gap,c:d,inv:rd(inv),tg:rd(tg),rr:+rr.toFixed(1),stretched});
+    }else wait.push({pair:x.pair,act:x.act});
+  }
+  return {sig,wait};
+}
+function sigCard(v){
+  const head='<div class="bar"><b>Signals: COT and chart agree</b><button data-plr="1" aria-label="Refresh">↻</button></div>';
+  if(!pl)return `<div class="card">${head}<p class="muted" style="margin:0">${plErr?esc(plErr):'Reading the pair charts…'}</p></div>`;
+  const r=sigList(v),T=t=>t==='bull'?'Up':t==='bear'?'Down':'Flat';
+  const items=r.sig.length?r.sig.map(x=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><b style="font-size:16px" class="${x.act==='Buy'?'win':'loss'}">${x.act} ${x.pair}</b><span class="muted" style="font-size:12px">${x.act==='Buy'?x.b+' strong, '+x.q+' weak':x.q+' strong, '+x.b+' weak'}</span></div>
+    <div class="muted" style="font-size:13px">COT gap ${x.gap.toFixed(2)} · 4H chart ${T(x.c.t4)} (RSI ${x.c.rsi4}) · 1H ${T(x.c.t1)}</div>
+    <div class="row" style="font-size:14px"><span class="muted">Price</span><b>${x.c.price}</b></div>
+    <div class="row" style="font-size:14px"><span class="muted">Support / resistance (4H)</span><b>${x.c.support} / ${x.c.resistance}</b></div>
+    <div class="row" style="font-size:14px"><span class="muted">Idea is wrong if price goes ${x.act==='Buy'?'below':'above'}</span><b>${x.inv}</b></div>
+    <div class="row" style="font-size:14px"><span class="muted">First target · reward to risk</span><b>${x.tg} · ${x.rr}:1</b></div>
+    ${x.stretched?'<div class="muted" style="font-size:12px">The 4H chart is already stretched (RSI). A pullback to the support or resistance is a safer entry than chasing.</div>':''}</div>`).join(''):'<p class="muted" style="margin:0">No pair has both the COT and the 4H chart agreeing right now. Waiting is also a position.</p>';
+  const w=r.wait.length?`<p class="muted" style="font-size:12px;margin:8px 0 0">COT agrees but the chart does not yet: ${r.wait.map(x=>x.act+' '+x.pair).join(', ')}.</p>`:'';
+  const age=pl.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(pl.updated_at))/60000)):0;
+  return `<div class="card">${head}${items}${w}<p class="muted" style="font-size:12px;margin:8px 0 0">A pair is listed only when the weekly COT says one currency is strong and the other weak, and the 4H chart trend points the same way. Levels are the 4H swing high and low of the last 20 candles. Prices updated ${age<1?'just now':age+' min ago'}${pl.stale?' (latest refresh failed)':''}. These are ideas, not financial advice.</p></div>`;
 }
 function vCot(){
   const head=`<div class="bar"><h2>COT report</h2><button data-cotr="1">Refresh</button></div>`;
@@ -1068,6 +1109,7 @@ function vCot(){
   <div class="card"><b>Ideas for the week</b><div style="margin-top:6px">${recs}</div>
   <div style="margin-top:6px;border-top:1px solid var(--line);padding-top:4px">${cm('XAU','Gold')}${cm('US30','US30')}</div>
   <p class="muted" style="font-size:12px;margin:8px 0 0">These are ideas from positioning only, not advice. Positions are as of Tuesday, so check your own chart, news and risk limits before entering.</p></div>
+  ${sigCard(v)}
   ${['XAU','US30'].filter(k=>it[k]).map(k=>cotCard(k,it[k])).join('')}
   <h3 style="margin:14px 0 6px">Currencies</h3>${v.rank.map(k=>cotCard(k,it[k])).join('')}
   <p class="muted" style="font-size:12px">Source: CFTC Commitments of Traders, large speculators (non-commercial). The US dollar uses the dollar index. It is the only public positioning data, so the figures come from the futures market, but they are shown here as the currency, Gold or US30 itself.</p>`;
@@ -1349,7 +1391,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-gtf],[data-gref],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1361,6 +1403,7 @@ document.addEventListener('click',e=>{
   else if(D.fxr){fxAt=0;fetchFx()}
   else if(D.cotr){cotAt=0;fetchCot()}
   else if(D.pa){({on:paOn,off:paOff,test:paTest,save:paSave})[D.pa]()}
+  else if(D.plr){plAt=0;fetchPl()}
   else if(D.gtf){gbTf=D.gtf;render()}
   else if(D.gref){gbAt=0;fetchGold()}
   else if(D.ggo){S.lv={...(S.lv||{}),cur:'XAUUSD',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='XAUUSD';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
