@@ -1394,7 +1394,7 @@ function directionCard(){
   ${hourly?'':'<div class="muted" style="font-size:12px;margin-top:6px">1H and 4H appear once hourly data is on (see Get hourly updates above). D1 comes from daily central bank rates.</div>'}
   <div class="muted" style="font-size:12px;margin-top:6px">Bull: price and the 20 average are above the 50 average. Bear is the opposite. Flat is anything else. A trend filter, not a forecast. Updated ${when} ${tzName()}, about every hour while the market is open.${fxd.closed?' Market closed, so this is Friday’s close.':''}</div></div>`;
 }
-const LV=[['EURUSD','FX:EURUSD','EUR/USD','Majors'],['GBPUSD','FX:GBPUSD','GBP/USD','Majors'],['USDJPY','FX:USDJPY','USD/JPY','Majors'],['USDCHF','FX:USDCHF','USD/CHF','Majors'],['AUDUSD','FX:AUDUSD','AUD/USD','Majors'],['USDCAD','FX:USDCAD','USD/CAD','Majors'],['NZDUSD','FX:NZDUSD','NZD/USD','Majors'],['EURGBP','FX:EURGBP','EUR/GBP','Crosses'],['EURJPY','FX:EURJPY','EUR/JPY','Crosses'],['GBPJPY','FX:GBPJPY','GBP/JPY','Crosses'],['AUDJPY','FX:AUDJPY','AUD/JPY','Crosses'],['EURCHF','FX:EURCHF','EUR/CHF','Crosses'],['CHFJPY','FX:CHFJPY','CHF/JPY','Crosses'],['XAUUSD','OANDA:XAUUSD','Gold (XAU/USD)','Metals']];
+const LV=[['EURUSD','FX:EURUSD','EUR/USD','Majors'],['GBPUSD','FX:GBPUSD','GBP/USD','Majors'],['USDJPY','FX:USDJPY','USD/JPY','Majors'],['USDCHF','FX:USDCHF','USD/CHF','Majors'],['AUDUSD','FX:AUDUSD','AUD/USD','Majors'],['USDCAD','FX:USDCAD','USD/CAD','Majors'],['NZDUSD','FX:NZDUSD','NZD/USD','Majors'],['EURGBP','FX:EURGBP','EUR/GBP','Crosses'],['EURJPY','FX:EURJPY','EUR/JPY','Crosses'],['GBPJPY','FX:GBPJPY','GBP/JPY','Crosses'],['AUDJPY','FX:AUDJPY','AUD/JPY','Crosses'],['EURCHF','FX:EURCHF','EUR/CHF','Crosses'],['CHFJPY','FX:CHFJPY','CHF/JPY','Crosses'],['XAUUSD','OANDA:XAUUSD','Gold (XAU/USD)','Metals'],['US30','OANDA:US30USD','US30 (Dow Jones)','Indices']];
 const LVI=[['15','15 minutes'],['60','1 hour'],['240','4 hours'],['D','1 day']];
 const IND=[['rsi','RSI','RSI@tv-basicstudies'],['macd','MACD','MACD@tv-basicstudies'],['bb','Bollinger Bands','BB@tv-basicstudies'],['stoch','Stochastic','Stochastic@tv-basicstudies'],['srsi','Stochastic RSI','StochasticRSI@tv-basicstudies'],['atr','ATR','ATR@tv-basicstudies'],['ichi','Ichimoku Cloud','IchimokuCloud@tv-basicstudies'],['roc','ROC','ROC@tv-basicstudies']];
 function lens(t){return [...new Set(String(t||'').split(/[,\s]+/).map(x=>parseInt(x,10)).filter(n=>n>=2&&n<=500))].slice(0,4)}
@@ -1407,15 +1407,65 @@ function studiesFor(c){
 const indCount=c=>studiesFor(c||{}).length;
 function liveShell(){
   const c=S.lv||{},cur=LV.some(x=>x[0]===c.cur)?c.cur:'EURUSD',iv=LVI.some(x=>x[0]===c.iv)?c.iv:'60';
-  return `<div class="card"><details id="lvd" ${c.open?'open':''}><summary><b>Live charts</b> <span class="muted" style="font-size:13px">major currency pairs</span></summary>
-  <div class="two" style="margin-top:8px"><label>Pair<select id="lv_cur">${['Majors','Crosses','Metals'].map(g=>`<optgroup label="${g}">${LV.filter(x=>x[3]===g).map(([k,,n])=>`<option value="${k}" ${k===cur?'selected':''}>${n}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Timeframe<select id="lv_iv">${LVI.map(([k,n])=>`<option value="${k}" ${k===iv?'selected':''}>${n}</option>`).join('')}</select></label></div>
+  return `<div class="card"><details id="lvd" ${c.open?'open':''}><summary><b>Live charts</b> <span class="muted" style="font-size:13px">major pairs, gold, US30</span></summary>
+  <div class="two" style="margin-top:8px"><label>Pair<select id="lv_cur">${['Majors','Crosses','Metals','Indices'].map(g=>`<optgroup label="${g}">${LV.filter(x=>x[3]===g).map(([k,,n])=>`<option value="${k}" ${k===cur?'selected':''}>${n}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Timeframe<select id="lv_iv">${LVI.map(([k,n])=>`<option value="${k}" ${k===iv?'selected':''}>${n}</option>`).join('')}</select></label></div>
   <details id="lvi" style="margin-top:8px"><summary class="muted" id="lvis" style="cursor:pointer;font-size:14px">Indicators${indCount(c)?` (${indCount(c)} saved)`:''}</summary>
   <div class="indg">${IND.map(([k,n])=>`<label class="ick"><input type="checkbox" data-ind="${k}" ${(c.st||[]).includes(k)?'checked':''}> ${n}</label>`).join('')}</div>
   <div class="two"><label>Moving averages (SMA)<input id="lv_sma" value="${esc(c.sma||'')}" placeholder="e.g. 50, 200" inputmode="numeric"></label><label>Moving averages (EMA)<input id="lv_ema" value="${esc(c.ema||'')}" placeholder="e.g. 20" inputmode="numeric"></label></div>
   <div class="links"><button type="button" id="lv_reset">Clear indicators</button></div>
   <p class="muted" style="font-size:12px;margin:4px 0 0">Saved to your account, so they load on every device you sign in on.</p></details>
   <label class="ick" style="margin:8px 0 0"><input type="checkbox" id="lv_draw" ${c.draw!==false?'checked':''}> Drawing tools (trend lines, support and resistance, boxes, Fibonacci)</label>
+  <div class="row" style="margin-top:8px"><button class="p" data-ana="1" id="ana_btn">🔍 Analyst: scan this chart</button></div><div id="anaBox">${anaHtml(cur)}</div>
   <div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div><p class="muted" style="font-size:12px;margin:4px 0 0">Your drawings stay while this chart is open. Changing the pair or timeframe starts a clean chart, so take a snapshot (camera icon) first if you want to keep it. To keep drawings for good, use your own TradingView layout.</p></details></div>`;
+}
+
+// Chart analyst (Marcus Hale): scans the selected chart for major support and resistance and gives a plan (chart-analyst Edge Function).
+let ana={},anaBusy='',anaErr='';
+function anaHtml(sym){
+  const r=ana[sym];
+  if(anaBusy===sym)return '<div class="card" style="margin-top:8px"><b>🔍 Marcus Hale · Chart analyst</b><p class="muted" style="font-size:13px;margin:4px 0 0">Scanning the daily, 4H and 1H charts for support and resistance…</p></div>';
+  if(anaErr&&!r)return `<p class="loss" style="font-size:13px;margin:6px 0 0" role="alert">${esc(anaErr)}</p>`;
+  if(!r)return '';
+  const fmt=n=>typeof n==='number'?n.toLocaleString('en',{maximumFractionDigits:r.kind==='fx'?(r.symbol.endsWith('JPY')?3:5):2}):'';
+  const T=t=>t==='bull'?'<span class="win">Up</span>':t==='bear'?'<span class="loss">Down</span>':'<span class="muted">Flat</span>';
+  const tr=r.trend||{},pl=r.plan||{};
+  const lv=(arr,cls)=>(arr||[]).map(x=>`<div class="row" style="font-size:14px"><span class="${cls}">${esc(x.strength)}${x.major?' · key':''}</span><b>${fmt(x.p)}</b><span class="muted" style="font-size:12px">${x.touches} touches</span></div>`).join('')||'<div class="muted" style="font-size:13px">None close enough.</div>';
+  const rr=[...(r.resistances||[])].reverse();
+  const age=Math.max(0,Math.round((Date.now()-Date.parse(r.checked_at))/60000)),ago=age<1?'just now':age+' min ago';
+  const act=pl.action||'Wait';
+  const plan=act==='Wait'?`<p style="font-size:14px;margin:4px 0 0">${esc(pl.status||'')}</p>`:
+   `<div class="row" style="margin-top:2px"><b class="${act==='Buy'?'win':'loss'}" style="font-size:16px">${act} ${esc(r.name||r.symbol)}</b>${pl.ready?'<span class="tg dg">Ready</span>':''}</div><p style="font-size:13px;margin:2px 0 4px">${esc(pl.status||'')}</p>
+    <div class="row" style="font-size:14px"><span class="muted">Entry</span><b>${fmt(pl.entry)}</b></div>
+    <div class="row" style="font-size:14px"><span class="muted">Stop (wrong if ${act==='Buy'?'below':'above'})</span><b>${fmt(pl.stop)}</b></div>
+    <div class="row" style="font-size:14px"><span class="muted">Target 1 · reward to risk</span><b>${fmt(pl.target1)} · ${pl.rr1}:1</b></div>
+    <div class="row" style="font-size:14px"><span class="muted">Target 2</span><b>${fmt(pl.target2)}</b></div>
+    <div class="row" style="font-size:14px;align-items:flex-start"><span class="muted">Candle confirmation</span><b class="${(pl.candle||[]).length?'win':'muted'}" style="text-align:right;max-width:60%">${(pl.candle||[]).length?'✓ '+esc(pl.candle.join(' · ')):'Not yet'}</b></div>
+    ${(pl.warnings||[]).map(w=>`<div class="muted" style="font-size:12px">⚠ ${esc(w)}</div>`).join('')}`;
+  const ai=r.ai||{};
+  const aiTxt=ai.summary?`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><div class="muted" style="font-size:12px">Marcus's read</div><p style="font-size:13px;margin:2px 0">${esc(ai.summary)}</p>${ai.recommendation?`<p style="font-size:13px;margin:2px 0"><b>Recommendation:</b> ${esc(ai.recommendation)}</p>`:''}${ai.risk?`<p class="muted" style="font-size:12px;margin:2px 0">⚠ ${esc(ai.risk)}</p>`:''}</div>`:
+    `<p class="muted" style="font-size:12px;margin:8px 0 0">${ai.error==='no_key'?'The written read is off because the Claude API key is not set in Supabase. The levels and plan above still work.':ai.error?'The written read is not available right now. The levels and plan above still work.':''}</p>`;
+  return `<div class="card" style="margin-top:8px"><div class="bar"><b>🔍 Marcus Hale · Chart analyst</b><button data-ana="1" data-fresh="1" ${anaBusy?'disabled':''} aria-label="Scan again">Scan again</button></div>
+   <div class="row"><b style="font-size:16px">${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
+   <div class="row" style="font-size:14px"><span class="muted">Chart bias</span><b class="${r.bias==='bullish'?'win':r.bias==='bearish'?'loss':'muted'}">${esc(r.bias)}</b></div>
+   <div style="font-size:13px;margin:2px 0">Daily ${T((tr.daily||{}).t)} · 4H ${T((tr.h4||{}).t)} · 1H ${T((tr.h1||{}).t)}</div>
+   <div class="muted" style="font-size:13px">${esc((r.cot||{}).text||'')}</div>
+   <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Major levels</b>
+    <div class="muted" style="font-size:12px;margin-top:4px">Resistance (above price)</div>${lv(rr,'loss')}
+    <div class="row" style="font-size:14px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);margin:4px 0"><span class="muted">Price now</span><b>${fmt(r.price)}</b></div>
+    <div class="muted" style="font-size:12px">Support (below price)</div>${lv(r.supports,'win')}</div>
+   <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Plan</b>${plan}</div>${aiTxt}
+   <p class="muted" style="font-size:12px;margin:8px 0 0">Scanned ${ago}. Levels come from swing highs and lows on the daily and 4H charts, so they can differ a little from your broker's prices${r.source&&r.source!==r.symbol+'=X'?' (prices from '+esc(r.source)+')':''}. This is a review aid, not financial advice. Always use your own stop loss.</p></div>`;
+}
+function anaPaint(){const b=$('#anaBox');if(b){const e=$('#lv_cur');b.innerHTML=anaHtml(e?e.value:'EURUSD')}const bt=$('#ana_btn');if(bt){bt.disabled=!!anaBusy;bt.textContent=anaBusy?'Scanning…':'🔍 Analyst: scan this chart'}}
+async function runAna(fresh){
+  if(!user){openLogin('Sign in to use the analyst.');return}
+  const e=$('#lv_cur'),sym=e?e.value:'EURUSD';
+  const r=ana[sym];if(!fresh&&r&&Date.now()-Date.parse(r.checked_at)<5*60*1000){anaPaint();return}
+  if(anaBusy)return;anaBusy=sym;anaErr='';anaPaint();
+  try{const x=await api('/functions/v1/chart-analyst',{method:'POST',body:JSON.stringify({symbol:sym,fresh:!!fresh})},true);
+    if(!x||!x.plan)throw new Error('Marcus (chart analyst) is unavailable right now.');ana[sym]=x}
+  catch(x){anaErr=isNet(x)?'Cannot reach the analyst. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Marcus (chart analyst) is unavailable right now.')}
+  anaBusy='';anaPaint();
 }
 function themeNow(){const r=document.documentElement;return r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light'}
 function loadLive(){
@@ -1437,7 +1487,7 @@ document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='lvd'){S.lv={.
 function indUi(){const n=indCount(S.lv),e=$('#lvis');if(e)e.textContent='Indicators'+(n?` (${n} saved)`:'')}
 document.addEventListener('change',e=>{
   const t=e.target,id=t.id;
-  if(id==='lv_cur'||id==='lv_iv'){S.lv={...(S.lv||{}),cur:$('#lv_cur').value,iv:$('#lv_iv').value,open:true};save();loadLive();return}
+  if(id==='lv_cur'||id==='lv_iv'){S.lv={...(S.lv||{}),cur:$('#lv_cur').value,iv:$('#lv_iv').value,open:true};save();loadLive();if(id==='lv_cur'){anaErr='';anaPaint()}return}
   if(id==='lv_draw'){S.lv={...(S.lv||{}),draw:t.checked};save();loadLive();return}
   if(t.dataset&&t.dataset.ind!==undefined){S.lv={...(S.lv||{}),st:[...document.querySelectorAll('[data-ind]')].filter(x=>x.checked).map(x=>x.dataset.ind)};save();indUi();loadLive();return}
   if(id==='lv_sma'||id==='lv_ema'){const a=lens($('#lv_sma').value),b=lens($('#lv_ema').value);$('#lv_sma').value=a.join(', ');$('#lv_ema').value=b.join(', ');S.lv={...(S.lv||{}),sma:a.join(', '),ema:b.join(', ')};save();indUi();loadLive()}
@@ -1539,7 +1589,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1556,6 +1606,7 @@ document.addEventListener('click',e=>{
   else if(D.gtf){gbTf=D.gtf;render()}
   else if(D.gref){gbAt=0;fetchGold()}
   else if(D.gai){gaiFail=0;fetchGai();return}
+  else if(D.ana!==undefined){runAna(!!D.fresh);return}
   else if(D.ggo){S.lv={...(S.lv||{}),cur:'XAUUSD',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='XAUUSD';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
   else if(D.fxw){fxw=D.fxw}
   else if(D.reset)return openReset();
