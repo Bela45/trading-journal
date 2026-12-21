@@ -125,10 +125,23 @@ const SCHEMA = {
   },
 };
 
+// Reads the ANTHROPIC_API_KEY secret. Also accepts it when the secret's name was saved with
+// stray characters around it (for example "ANTHROPIC_API_KEY." or " ANTHROPIC_API_KEY").
+function anthropicKey(): string | undefined {
+  const exact = Deno.env.get("ANTHROPIC_API_KEY")?.trim();
+  if (exact) return exact;
+  const env = Deno.env.toObject();
+  const name = Object.keys(env).find((k) => k.toUpperCase().replace(/[^A-Z_]/g, "") === "ANTHROPIC_API_KEY");
+  const value = name ? env[name]?.trim() : undefined;
+  if (value) console.warn(`Using the secret named "${name}". Rename it to ANTHROPIC_API_KEY.`);
+  else console.error("ANTHROPIC_API_KEY is not set.");
+  return value || undefined;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  const apiKey = anthropicKey();
   if (!apiKey) return json({ error: "The gold verifier isn't set up yet (missing API key)." }, 500);
 
   let body: any;
