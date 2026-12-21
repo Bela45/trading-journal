@@ -1136,8 +1136,8 @@ let av=null,avErr='',avBusy=false;try{av=JSON.parse(localStorage.getItem('tjav')
 async function fetchAv(){
   if(!user||avBusy||!cotd||!pl||!pl.pairs)return;avBusy=true;avErr='';if(tab==='cot')render();
   try{const r=await api('/functions/v1/cot-verifier',{method:'POST',body:JSON.stringify({cot:{date:cotd.date,items:cotd.items},charts:{updated_at:pl.updated_at,pairs:pl.pairs}})},true);
-    if(!r||!Array.isArray(r.signals))throw new Error('The signal verifier is unavailable right now.');av=r;try{localStorage.setItem('tjav',JSON.stringify(r))}catch(e){}}
-  catch(x){avErr=isNet(x)?'Cannot reach the signal verifier.':x.status===401?'Please sign in again.':(x.message||'The signal verifier is unavailable right now.');avFail=Date.now()}
+    if(!r||!Array.isArray(r.signals))throw new Error('Julian (COT analyst) is unavailable right now.');av=r;try{localStorage.setItem('tjav',JSON.stringify(r))}catch(e){}}
+  catch(x){avErr=isNet(x)?'Cannot reach Julian (COT analyst).':x.status===401?'Please sign in again.':(x.message||'Julian (COT analyst) is unavailable right now.');avFail=Date.now()}
   avBusy=false;if(tab==='cot')render();
 }
 let avFail=0;
@@ -1146,8 +1146,8 @@ function maybeAv(){
   if(!av||av.cot_date!==cotd.date||Date.now()-Date.parse(av.checked_at||0)>4*60*60*1000)fetchAv();
 }
 function avCard(){
-  const head=`<div class="bar"><b>🧠 AI signal verifier</b><button data-avr="1" ${avBusy?'disabled':''} aria-label="Re-check">${avBusy?'Checking…':'Re-check'}</button></div>`;
-  if(!av||(cotd&&av.cot_date!==cotd.date&&avBusy))return `<div class="card">${head}<p class="muted" style="margin:0">${avErr?esc(avErr):avBusy?'Claude is checking each COT signal against its chart…':'Waiting for the COT report and the pair charts…'}</p></div>`;
+  const head=`<div class="bar"><b>🧠 Julian Mercer · COT analyst</b><button data-avr="1" ${avBusy?'disabled':''} aria-label="Re-check">${avBusy?'Checking…':'Re-check'}</button></div>`;
+  if(!av||(cotd&&av.cot_date!==cotd.date&&avBusy))return `<div class="card">${head}<p class="muted" style="margin:0">${avErr?esc(avErr):avBusy?'Julian is checking each COT signal against its chart…':'Waiting for the COT report and the pair charts…'}</p></div>`;
   const V={confirmed:['Confirmed','win'],developing:['Developing',''],not_confirmed:['Not confirmed','muted'],conflict:['Chart against COT','loss']};
   const C=[['structure','Structure'],['level','Level'],['candle','Candle'],['retest','Retest']];
   const age=Math.max(0,Math.round((Date.now()-Date.parse(av.checked_at))/60000)),ago=age<1?'just now':age<120?age+' min ago':Math.round(age/60)+' h ago';
@@ -1162,7 +1162,7 @@ function avCard(){
     ${s.rule_mismatch?'<div class="muted" style="font-size:12px">The AI read the chart differently from the watcher bot here. Check the chart yourself.</div>':''}</div>`}).join('');
   return `<div class="card">${head}<p style="font-size:13px;margin:0 0 4px">${esc(av.summary||'')}</p>${rows}
   ${avErr?`<p class="loss" style="font-size:12px;margin:6px 0 0">${esc(avErr)} Showing the last check.</p>`:''}
-  <p class="muted" style="font-size:12px;margin:8px 0 0">Claude checks every COT signal (gap ${'≥'} 0.4) against the 4H and 1H chart: structure, support or resistance, candle and retest. It runs by itself when a new COT report arrives and every 4 hours while this tab is open. COT report ${esc(av.cot_date||'')} · checked ${ago}. A review aid, not financial advice.</p></div>`;
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Julian checks every COT signal (gap ${'≥'} 0.4) against the 4H and 1H chart: structure, support or resistance, candle and retest. It runs by itself when a new COT report arrives and every 4 hours while this tab is open. COT report ${esc(av.cot_date||'')} · checked ${ago}. A review aid, not financial advice.</p></div>`;
 }
 function sigCard(v){
   const head='<div class="bar"><b>Signals: COT and chart agree</b><button data-plr="1" aria-label="Refresh">↻</button></div>';
@@ -1228,8 +1228,8 @@ function gaiSig(g){
 async function fetchGai(){
   if(!user||gaiBusy||!gb)return;gaiBusy=true;gaiErr='';if(tab==='ch')render();
   try{const r=await api('/functions/v1/gold-verifier',{method:'POST',body:JSON.stringify({gold:gb,levels:paLv(pa.lv)})},true);
-    if(!r||!r.verdict)throw new Error('The gold verifier is unavailable right now.');r.sig=gaiSig(gb);gai=r;try{localStorage.setItem('tjgai',JSON.stringify(r))}catch(e){}}
-  catch(x){gaiErr=isNet(x)?'Cannot reach the gold verifier.':x.status===401?'Please sign in again.':(x.message||'The gold verifier is unavailable right now.');gaiFail=Date.now()}
+    if(!r||!r.verdict)throw new Error('Adrian (gold strategist) is unavailable right now.');r.sig=gaiSig(gb);gai=r;try{localStorage.setItem('tjgai',JSON.stringify(r))}catch(e){}}
+  catch(x){gaiErr=isNet(x)?'Cannot reach Adrian (gold strategist).':x.status===401?'Please sign in again.':(x.message||'Adrian (gold strategist) is unavailable right now.');gaiFail=Date.now()}
   gaiBusy=false;if(tab==='ch')render();
 }
 function maybeGai(){
@@ -1239,8 +1239,8 @@ function maybeGai(){
 }
 function gaiCard(){
   if(!user||!gb)return '';
-  const head=`<div class="bar" style="margin-top:10px;border-top:1px solid #1e2a45;padding-top:10px"><b>🧠 AI check: your conditions</b><button data-gai="1" ${gaiBusy?'disabled':''} aria-label="Re-check">${gaiBusy?'Checking…':'Re-check'}</button></div>`;
-  if(!gai)return head+`<p class="muted" style="font-size:13px;margin:4px 0 0">${gaiErr?esc(gaiErr):'Claude is checking gold against your conditions…'}</p>`;
+  const head=`<div class="bar" style="margin-top:10px;border-top:1px solid #1e2a45;padding-top:10px"><b>🧠 Adrian Vale · Gold strategist</b><button data-gai="1" ${gaiBusy?'disabled':''} aria-label="Re-check">${gaiBusy?'Checking…':'Re-check'}</button></div>`;
+  if(!gai)return head+`<p class="muted" style="font-size:13px;margin:4px 0 0">${gaiErr?esc(gaiErr):'Adrian is checking gold against your conditions…'}</p>`;
   const V={confirmed:['Confirmed','win'],developing:['Developing',''],not_confirmed:['Not confirmed','muted'],conflict:['Chart against the idea','loss'],no_idea:['No idea yet','muted']};
   const [vl,vc]=V[gai.verdict]||[gai.verdict,''];
   const C=[['cot','COT bias'],['structure','4H structure'],['dollar','Dollar (DXY)'],['level','Support / resistance'],['candle','Candle']];
@@ -1254,7 +1254,7 @@ function gaiCard(){
   ${gai.risk?`<div class="muted" style="font-size:12px">⚠ ${esc(gai.risk)}</div>`:''}
   ${gai.rule_mismatch?'<div class="muted" style="font-size:12px">The AI read the chart differently from the terminal\'s rules here. Check the chart yourself.</div>':''}
   ${gaiErr?`<p class="loss" style="font-size:12px;margin:4px 0 0">${esc(gaiErr)} Showing the last check.</p>`:''}
-  <p class="muted" style="font-size:12px;margin:6px 0 0">Checked ${ago} at price ${esc(String(gai.price??''))}${old?' · the chart has changed since, a new check runs shortly':''}. Claude checks COT bias, 4H structure, the dollar, support or resistance and a confirming candle, the same rules as your alerts. A review aid, not financial advice.</p>`;
+  <p class="muted" style="font-size:12px;margin:6px 0 0">Checked ${ago} at price ${esc(String(gai.price??''))}${old?' · the chart has changed since, a new check runs shortly':''}. Adrian checks COT bias, 4H structure, the dollar, support or resistance and a confirming candle, the same rules as your alerts. A review aid, not financial advice.</p>`;
 }
 setInterval(()=>{if(!document.hidden)maybeGold()},60000);
 function spark(a,color){
@@ -2339,15 +2339,15 @@ body:not([data-gate=app]) #cwb,body:not([data-gate=app]) #cwp{display:none}
 #cwf button{border:0;background:var(--acc);color:#fff;padding:0 16px;font:inherit;font-weight:600;cursor:pointer}
 #cwf button:disabled{opacity:.5;cursor:default}
 </style>
-<button id="cwb" type="button" aria-controls="cwp" aria-expanded="false">Coworker</button>
-<div id="cwp" role="dialog" aria-label="Coworker" hidden>
-  <div class="cwh"><span>Coworker</span><span><button type="button" id="cwn">New chat</button><button type="button" id="cwx" aria-label="Close">✕</button></span></div>
+<button id="cwb" type="button" aria-controls="cwp" aria-expanded="false">Nora · Coach</button>
+<div id="cwp" role="dialog" aria-label="Nora Whitfield, trading coach" hidden>
+  <div class="cwh"><span>Nora Whitfield · Trading coach</span><span><button type="button" id="cwn">New chat</button><button type="button" id="cwx" aria-label="Close">✕</button></span></div>
   <div id="cwl" aria-live="polite"></div>
   <form id="cwf"><textarea id="cwi" placeholder="Ask about your trades…" aria-label="Message"></textarea><button id="cws" type="submit">Send</button></form>
 </div>
 <script>
 (()=>{
-  const KEY='tjcw',MAX=20,HELLO="Hi, I'm your coworker. I can see the trades in your journal. Ask me to review your week, find patterns, or help write a plan.";
+  const KEY='tjcw',MAX=20,HELLO="Hi, I'm Nora, your trading coach. I can see the trades in your journal. Ask me to review your week, find patterns, or help write a plan.";
   const SUGG=['How did I do this month?','What are my best and worst pairs?','Do I trade better long or short?','Help me write a trading plan'];
   const p=document.getElementById('cwp'),b=document.getElementById('cwb'),l=document.getElementById('cwl'),f=document.getElementById('cwf'),i=document.getElementById('cwi'),s=document.getElementById('cws');
   let H=[];try{H=JSON.parse(sessionStorage.getItem(KEY)||'[]')}catch(e){}
@@ -2364,7 +2364,7 @@ body:not([data-gate=app]) #cwb,body:not([data-gate=app]) #cwp{display:none}
     try{const r=await api('/functions/v1/coworker',{method:'POST',body:JSON.stringify({messages:H.slice(-MAX),journal:journal()})},true);
       if(!r||typeof r.reply!=='string')throw new Error((r&&r.error)||'Something went wrong.');
       H.push({role:'assistant',content:r.reply});keep();add(r.reply,'m a')}
-    catch(x){H.pop();keep();if(!i.value)i.value=q;add(x.status===401?'Please sign in again to use the coworker.':(x.message||'Could not reach the coworker. Try again.'),'e')}
+    catch(x){H.pop();keep();if(!i.value)i.value=q;add(x.status===401?'Please sign in again to chat with Nora.':(x.message||'Could not reach Nora. Try again.'),'e')}
     finally{w.remove();s.disabled=false;i.focus()}}
   const show=o=>{p.hidden=!o;b.setAttribute('aria-expanded',String(o));if(o){l.scrollTop=l.scrollHeight;i.focus()}};
   b.addEventListener('click',()=>show(p.hidden));
