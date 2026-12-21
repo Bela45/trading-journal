@@ -2340,15 +2340,15 @@ body:not([data-gate=app]) #cwb,body:not([data-gate=app]) #cwp{display:none}
 #cwf button:disabled{opacity:.5;cursor:default}
 </style>
 <button id="cwb" type="button" aria-controls="cwp" aria-expanded="false">Helper</button>
-<div id="cwp" role="dialog" aria-label="Nora Whitfield, trading coach" hidden>
-  <div class="cwh"><span>Nora Whitfield · Trading coach</span><span><button type="button" id="cwn">New chat</button><button type="button" id="cwx" aria-label="Close">✕</button></span></div>
+<div id="cwp" role="dialog" aria-label="Nora Whitfield, senior forex market analyst" hidden>
+  <div class="cwh"><span>Nora Whitfield · Senior FX analyst</span><span><button type="button" id="cwn">New chat</button><button type="button" id="cwx" aria-label="Close">✕</button></span></div>
   <div id="cwl" aria-live="polite"></div>
-  <form id="cwf"><textarea id="cwi" placeholder="Ask about your trades…" aria-label="Message"></textarea><button id="cws" type="submit">Send</button></form>
+  <form id="cwf"><textarea id="cwi" placeholder="Ask about the market or your trades…" aria-label="Message"></textarea><button id="cws" type="submit">Send</button></form>
 </div>
 <script>
 (()=>{
-  const KEY='tjcw',MAX=20,HELLO="Hi, I'm Nora, your trading coach. I can see the trades in your journal. Ask me to review your week, find patterns, or help write a plan.";
-  const SUGG=['How did I do this month?','What are my best and worst pairs?','Do I trade better long or short?','Help me write a trading plan'];
+  const KEY='tjcw',MAX=20,HELLO="Hi, I'm Nora, your senior forex market analyst. I can scan all 28 pairs live against your four conditions (COT, structure, level, candle) and I can see the trades in your journal. Ask me which pair looks best, for a market read, or to review your week.";
+  const SUGG=['Which pair is best to trade right now?','Give me a market read','How did I do this month?','What are my best and worst pairs?'];
   const p=document.getElementById('cwp'),b=document.getElementById('cwb'),l=document.getElementById('cwl'),f=document.getElementById('cwf'),i=document.getElementById('cwi'),s=document.getElementById('cws');
   let H=[];try{H=JSON.parse(sessionStorage.getItem(KEY)||'[]')}catch(e){}
   const keep=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(H.slice(-MAX)))}catch(e){}};
