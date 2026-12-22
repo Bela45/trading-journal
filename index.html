@@ -12,7 +12,7 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'IBM Plex Sans',system-ui,sans-serif}
 main{max-width:760px;margin:0 auto;padding:12px 12px 90px}
 body[data-tab=ch] main{max-width:1180px}
-.lvgrid{display:grid;gap:0}@media(min-width:900px){.lvgrid{grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr);gap:12px;align-items:start}}
+.lvgrid{display:block}.tgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px;align-items:stretch}.tgrid>.card{min-width:0;margin-left:0;margin-right:0;display:flex;flex-direction:column}.tsw{display:none;gap:6px;margin:0 0 8px}.tsw button{flex:1;min-height:44px;font-weight:700}.tsw button.on{background:var(--acc,#3b5bdb);color:#fff;border-color:transparent}@media(min-width:760px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:759px){.tsw{display:flex}.tgrid[data-sel=gold] #us30Card,.tgrid[data-sel=us30] .card.gt:not(#us30Card){display:none}}
 .card.gt{background:#0e1627;color:#e8eefc;border-color:#25324d}.gt .bar button{background:#16213a;color:#cfd9ef;border:1px solid #2a3a5c}.gt .muted{color:#9fb0d0}.gt .gb{font-size:30px;font-weight:800;letter-spacing:.02em;line-height:1}.gt .gb.up{color:#34d399}.gt .gb.dn{color:#f87171}.gt .gb.fl{color:#fbbf24}
 .gt .gbar{height:8px;border-radius:4px;background:#1c2842;overflow:hidden;margin:6px 0}.gt .gbar i{display:block;height:100%;background:#60a5fa}
 .gt .gtf{display:flex;gap:6px;margin:8px 0}.gt .gtf button{flex:1;background:#16213a;color:#cfd9ef;border:1px solid #2a3a5c;border-radius:8px;padding:6px 0;font-weight:700}.gt .gtf button.on{background:#2b5cff;border-color:#2b5cff;color:#fff}
@@ -1341,6 +1341,7 @@ async function fetchGold(){
   gbBusy=false;if(tab==='ch')render();maybeGai();
 }
 // US30 bias terminal (us30-bias Edge Function): Dow trend on 1H and 4H, VIX fear index, COT, candles and levels.
+let termSel='gold';function termSw(){return `<div class="tsw" role="tablist"><button data-tsel="gold" class="${termSel==='gold'?'on':''}">Gold</button><button data-tsel="us30" class="${termSel==='us30'?'on':''}">US30</button></div>`}
 let ub=null,ubErr='',ubAt=0,ubBusy=false,ubTf='all';
 async function fetchUs30(){
   if(!user||ubBusy)return;ubBusy=true;
@@ -1372,8 +1373,8 @@ function us30Card(){
     <div class="gr"><span class="muted">Support / resistance (4H)</span><b>${f(L.support)} / ${f(L.resistance)}</b></div>
     ${L.flip?`<div class="gr"><span class="muted">Idea is wrong if price ${ub.bias==='bullish'?'falls below':'rises above'}</span><b>${f(L.flip)}</b></div><div class="gr"><span class="muted">First target (1.5 × 4H range)</span><b>${f(L.target)}</b></div>`:'<div class="muted" style="font-size:13px;margin-top:6px">No clear direction. Waiting for the 4H chart to pick a side is a valid choice.</div>'}
     ${goldCandle(ub)}
-    <div class="gl"><button data-ugo="1">Show US30 chart</button></div>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'The US market is closed, so this reads the last prices. ':''}Updated ${ago<1?'just now':ago+' min ago'}${ub.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on the Dow and the VIX. Prices come from the Dow Jones index${ub.sources&&ub.sources.dow==='YM=F'?' futures':''}, so levels can differ a little from your broker's US30. This is a review aid, not financial advice.</p>`;
+    <div style="margin-top:auto"><div class="gl"><button data-ugo="1">Show US30 chart</button></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'The US market is closed, so this reads the last prices. ':''}Updated ${ago<1?'just now':ago+' min ago'}${ub.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on the Dow and the VIX. Prices come from the Dow Jones index${ub.sources&&ub.sources.dow==='YM=F'?' futures':''}, so levels can differ a little from your broker's US30. This is a review aid, not financial advice.</p></div>`;
   }
   return `<div class="card gt" id="us30Card">${head}${body}</div>`;
 }
@@ -1673,7 +1674,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{if(e.target.id!=='lv_reset')return;S.lv={...(S.lv||{}),st:[],sma:'',ema:''};document.querySelectorAll('[data-ind]').forEach(x=>x.checked=false);$('#lv_sma').value='';$('#lv_ema').value='';save();indUi();loadLive()});
 function vCh(){
   const tv=s=>`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(TVS[s]||'FX:'+s)}`;
-  return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div class="lvgrid"><div id="liveSec">${liveShell()}</div><div id="goldSec">${goldCard()}${us30Card()}</div></div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
+  return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div class="lvgrid"><div id="liveSec">${liveShell()}</div><div id="goldSec">${termSw()}<div class="tgrid" data-sel="${termSel}">${goldCard()}${us30Card()}</div></div></div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
   <div class="card"><b>${LBL[chartSym]||chartSym}</b><div class="links"><a href="${tv(chartSym)}" target="_blank" rel="noopener">Open in TradingView</a>${tvLayoutOk(S.tvLayout)?`<a href="${esc(S.tvLayout)}" target="_blank" rel="noopener">Open my TradingView layout</a>`:''}</div>
   <p class="muted">Tip: on a chart, press the camera icon, copy the image link or save the snapshot, then attach it to a trade.</p></div>
   <div class="note">The live charts above load from TradingView, so they need an internet connection. The pair buttons open a full TradingView chart in a new tab or in the app.</div></div></div>`;
@@ -1750,7 +1751,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-anas],[data-uref],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-anas],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1766,6 +1767,7 @@ document.addEventListener('click',e=>{
   else if(D.avr){avFail=0;fetchAv();return}
   else if(D.gtf){gbTf=D.gtf;render()}
   else if(D.gref){gbAt=0;fetchGold()}
+  else if(D.tsel){termSel=D.tsel;render();return}
   else if(D.uref){ubAt=0;fetchUs30()}
   else if(D.utf){ubTf=D.utf;render()}
   else if(D.ugo){S.lv={...(S.lv||{}),cur:'US30',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='US30';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();if(typeof anaPaint==='function'){anaErr='';anaPaint()}(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
