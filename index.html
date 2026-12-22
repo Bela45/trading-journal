@@ -1705,6 +1705,38 @@ function anaSave(){
   const k=r.symbol+'|'+r.checked_at;if(anaSaved[k])return;
   const d=nToday(),prev=nDate;nDate=d;nSave('ai',anaText(r));nDate=prev;anaSaved[k]=1;anaPaint();
 }
+// Chat with Marcus under a finished scan (desk-agent Edge Function). One chat per pair, kept while the page is open.
+let anaChats={};
+const ANAQ=['Should I enter now or wait?','Why is the stop there?','What would change your view?'];
+const anaSym=()=>{const e=$('#lv_cur');return e?e.value:'EURUSD'};
+const anaChat=sym=>anaChats[sym]||(anaChats[sym]={m:[],draft:'',busy:false,err:''});
+function anaChatHtml(sym){
+  const c=anaChat(sym),dis=c.busy?'disabled':'';
+  const rows=c.m.map(x=>`<div class="dn ${x.role==='assistant'?'ai':''}"><div class="who">${x.role==='assistant'?'🔍 Marcus Hale':'You'}</div><div class="tx">${esc(x.content)}</div></div>`).join('')+(c.busy?'<div class="dn ai"><div class="tx muted">Marcus is typing…</div></div>':'');
+  return `<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Chat with Marcus about this scan</b>
+    <div id="ana_log" aria-live="polite" style="max-height:360px;overflow-y:auto">${rows}</div>
+    ${c.m.length?'':`<div class="chips">${ANAQ.map((q,i)=>`<button data-anaq="${i}" ${dis}>${esc(q)}</button>`).join('')}</div>`}
+    ${c.err?`<p class="loss" role="alert" style="font-size:13px;margin:6px 0">${esc(c.err)}</p>`:''}
+    <textarea id="ana_q" aria-label="Message to Marcus" placeholder="Ask Marcus about this chart…" maxlength="1000" style="margin-top:6px">${esc(c.draft)}</textarea>
+    <div class="row" style="margin-top:6px"><button class="p" data-anac="1" ${dis}>${c.busy?'Marcus is typing…':'Send to Marcus'}</button></div></div>`;
+}
+async function anaAsk(q){
+  const sym=anaSym(),r=ana[sym],c=anaChat(sym),fromBox=q===undefined;
+  q=(fromBox?c.draft:q).trim();if(!r||!q||c.busy)return;
+  if(!user){openLogin('Sign in to ask Marcus.');return}
+  const history=c.m.slice(-12);
+  c.m.push({role:'user',content:q});if(fromBox)c.draft='';c.busy=true;c.err='';anaPaint(true);
+  // The latest scan goes with every question, so answers use its levels even after a new scan. desk-agent reads up to 4000 characters.
+  const text='My latest scan of this chart:\n'+anaText(r).slice(0,2800)+'\n\nMy question about it: '+q;
+  try{
+    const x=await api('/functions/v1/desk-agent',{method:'POST',body:JSON.stringify({text,history,date:nToday(),tz:S.tz})},true);
+    if(!x||!x.reply)throw new Error('Marcus gave no answer. Try again.');
+    c.m.push({role:'assistant',content:x.reply});
+  }catch(x){c.m.pop();if(!c.draft)c.draft=q;c.err=isNet(x)?'Cannot reach Marcus. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Marcus could not answer. Try again.')}
+  c.busy=false;anaPaint(anaSym()===sym);
+}
+document.addEventListener('input',e=>{if(e.target.id==='ana_q')anaChat(anaSym()).draft=e.target.value});
+document.addEventListener('keydown',e=>{if(e.target.id==='ana_q'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();anaAsk()}});
 function anaHtml(sym){
   const r=ana[sym];
   if(anaBusy===sym)return '<div class="card" style="margin-top:8px"><b>🔍 Marcus Hale · Chart analyst</b><p class="muted" style="font-size:13px;margin:4px 0 0">Scanning the daily, 4H and 1H charts for support and resistance…</p></div>';
@@ -1738,10 +1770,19 @@ function anaHtml(sym){
     <div class="muted" style="font-size:12px;margin-top:4px">Resistance (above price)</div>${lv(rr,'loss')}
     <div class="row" style="font-size:14px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);margin:4px 0"><span class="muted">Price now</span><b>${fmt(r.price)}</b></div>
     <div class="muted" style="font-size:12px">Support (below price)</div>${lv(r.supports,'win')}</div>
-   <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Plan</b>${plan}</div>${aiTxt}
+   <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Plan</b>${plan}</div>${aiTxt}${anaChatHtml(sym)}
    <p class="muted" style="font-size:12px;margin:8px 0 0">Scanned ${ago}. Levels come from swing highs and lows on the daily and 4H charts, so they can differ a little from your broker's prices${r.source&&r.source!==r.symbol+'=X'?' (prices from '+esc(r.source)+')':''}. This is a review aid, not financial advice. Always use your own stop loss.</p></div>`;
 }
-function anaPaint(){const b=$('#anaBox');if(b){const e=$('#lv_cur');b.innerHTML=anaHtml(e?e.value:'EURUSD')}const bt=$('#ana_btn');if(bt){bt.disabled=!!anaBusy;bt.textContent=anaBusy?'Scanning…':'🔍 Analyst: scan this chart'}}
+function anaPaint(toEnd){
+  const b=$('#anaBox');
+  if(b){
+    // Repainting replaces the message box and the chat, so keep the cursor and scroll position.
+    const q=$('#ana_q'),at=q&&document.activeElement===q?[q.selectionStart,q.selectionEnd]:null,l=$('#ana_log'),top=l?l.scrollTop:0;
+    b.innerHTML=anaHtml(anaSym());
+    const l2=$('#ana_log'),q2=$('#ana_q');if(l2)l2.scrollTop=toEnd?l2.scrollHeight:top;
+    if(at&&q2){q2.focus({preventScroll:true});q2.setSelectionRange(...at)}
+  }
+  const bt=$('#ana_btn');if(bt){bt.disabled=!!anaBusy;bt.textContent=anaBusy?'Scanning…':'🔍 Analyst: scan this chart'}}
 async function runAna(fresh){
   if(!user){openLogin('Sign in to use the analyst.');return}
   const e=$('#lv_cur'),sym=e?e.value:'EURUSD';
@@ -1857,7 +1898,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-uai],[data-ana],[data-anas],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-uai],[data-ana],[data-anas],[data-anac],[data-anaq],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1881,6 +1922,8 @@ document.addEventListener('click',e=>{
   else if(D.uai){uaiFail=0;fetchUai();return}
   else if(D.ana!==undefined){runAna(!!D.fresh);return}
   else if(D.anas){anaSave();return}
+  else if(D.anac){anaAsk();return}
+  else if(D.anaq!==undefined){anaAsk(ANAQ[+D.anaq]);return}
   else if(D.anago){const dl=$('#lvd');if(dl&&dl.open)dl.open=false;nDate=nToday();tab='notes';render();return}
   else if(D.ntf){const f=$('#nt_file');if(f)f.click();return}
   else if(D.nts){nSend(false);return}
@@ -2628,7 +2671,7 @@ function openNewPw(){
 async function signOut(){fxd=null;fxErr='';fxAt=0;
   if(dirty)await push();
   try{await api('/auth/v1/logout',{method:'POST'},true)}catch(e){}
-  user=null;sync='';setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
+  user=null;sync='';anaChats={};setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
   load();render();
 }
 (function takeHash(){
