@@ -510,6 +510,7 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 dialog::backdrop{background:rgba(0,0,0,.5)}
 label{display:block;font-size:13px;color:var(--mute);margin-top:10px}
 input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:40px}
+.nt{padding:10px 0;border-top:1px solid var(--line)}.nt:first-child{border-top:0}.nt .who{font-size:12px;font-weight:700;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:8px}.nt.ai .who{color:var(--acc)}.nt .tx{white-space:pre-wrap;word-break:break-word;margin:3px 0;font-size:15px}.nth{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.nth img{width:84px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}.ntp{position:relative}.ntp button{position:absolute;top:-6px;right:-6px;min-height:0;width:22px;height:22px;padding:0;border-radius:11px;font-size:12px;line-height:1}#nt_text{width:100%;min-height:96px;box-sizing:border-box}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chips button{padding:4px 10px;min-height:32px;font-size:13px}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 a{color:var(--acc)}.links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
@@ -588,8 +589,8 @@ const cls=n=>n>0?'win':n<0?'loss':'';
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
 
 function render(){gate();document.body.dataset.tab=tab;
-  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
-  const html=({cal:vCal,jr:vJr,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
+  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['notes','Notes'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('');
+  const html=({cal:vCal,jr:vJr,notes:vNotes,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
   paintAcct();maybeFx();maybeCot();maybeGold();if(tab==='ch')loadLive();
 }
@@ -1182,6 +1183,104 @@ function sigCard(v){
   return `<div class="card">${head}${items}${w}<p class="muted" style="font-size:12px;margin:8px 0 0">A pair is listed only when the weekly COT says one currency is strong and the other weak, and the 4H chart trend points the same way. Levels are the 4H swing high and low of the last 20 candles. Retest means price broke an earlier swing level, moved away, then came back to test it and held. Candle confirmation looks for engulfing, hammer or shooting star and morning or evening star on the last closed candles. Prices updated ${age<1?'just now':age+' min ago'}${pl.stale?' (latest refresh failed)':''}. These are ideas, not financial advice.</p></div>`;
 }
 
+
+// ---- Notes tab: a note or question for each day, with screenshots or video, answered by Marcus (desk-agent Edge Function) ----
+let nDate='',nDraft='',nPend=[],nBusy=false,nErr='',nLast=null;
+const nKey=d=>'tjnd'+d;
+function nToday(){return iso(new Date())}
+function nDay(){if(!nDate)nDate=nToday();return nDate}
+function nEntries(d){return (S.dnotes||[]).filter(x=>x.date===d).sort((a,b)=>(a.ts||0)-(b.ts||0))}
+function nTime(ts){try{return new Date(ts).toLocaleTimeString('en',{timeZone:S.tz,hour:'2-digit',minute:'2-digit',hour12:false})}catch(e){return ''}}
+function nPretty(d){try{return new Date(d+'T12:00:00').toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){return d}}
+const NQ=['What is the best pair to trade now?','Analyse the chart in my screenshot: support, resistance and a plan.','Review my trades from this week.'];
+function vNotes(){
+  const d=nDay(),list=nEntries(d),isT=d===nToday();
+  if(!nDraft){try{nDraft=localStorage.getItem(nKey(d))||''}catch(e){}}
+  const rows=list.map(x=>`<div class="nt ${x.r==='ai'?'ai':''}"><div class="who"><span>${x.r==='ai'?'🔍 Marcus Hale · Chart analyst':'You'} · ${esc(nTime(x.ts))}</span><button data-ntd="${esc(x.id)}" aria-label="Delete this note" style="min-height:28px;padding:0 8px">✕</button></div>
+    ${x.t?`<div class="tx">${esc(x.t)}</div>`:''}
+    ${(x.im&&x.im.length)||x.vd?`<div class="nth">${(x.im||[]).map((u,i)=>`<img src="${esc(u)}" alt="Attached picture" data-ntv="${esc(x.id)}|${i}">`).join('')}</div>`:''}
+    ${x.vd?`<div class="muted" style="font-size:12px">🎞 Video: ${esc(x.vd)}${x.vf?' · Marcus looked at '+x.vf+' still frames':''}</div>`:''}</div>`).join('');
+  const pend=nPend.map((p,i)=>`<span class="ntp"><img src="${esc(p.thumb)}" alt="Picture to send" style="width:84px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"><button data-ntx="${i}" aria-label="Remove">✕</button></span>`).join('');
+  return `<div class="bar"><h2>Notes</h2><span><button data-ntp="-1" aria-label="Previous day">‹</button> <b>${esc(nPretty(d))}</b> <button data-ntp="1" aria-label="Next day">›</button>${isT?'':' <button data-ntt="1">Today</button>'}</span></div>
+  <div class="card">${rows||`<p class="muted" style="margin:0">No notes for this day yet. Write below. Everything you write and every answer from Marcus is saved here automatically.</p>`}</div>
+  <div class="card"><b>Write a note or ask Marcus</b>
+   <div class="chips">${NQ.map((q,i)=>`<button data-ntq="${i}">${esc(q.length>34?q.slice(0,32)+'…':q)}</button>`).join('')}</div>
+   <textarea id="nt_text" placeholder="Write your note or question. For example: What is the best pair to trade now?" maxlength="4000">${esc(nDraft)}</textarea>
+   ${pend?`<div class="nth" style="margin-top:6px">${pend}</div>`:''}
+   <input type="file" id="nt_file" accept="image/*,video/*" multiple hidden>
+   <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><button data-ntf="1" ${nBusy?'disabled':''}>📎 Add screenshot or video</button><button data-nts="1" ${nBusy?'disabled':''}>Save note</button><button class="p" data-nta="1" ${nBusy?'disabled':''}>${nBusy?'Marcus is working…':'Ask Marcus'}</button></div>
+   ${nErr?`<p class="loss" role="alert" style="font-size:13px;margin:8px 0 0">${esc(nErr)}${nLast?' <button data-ntr="1" style="min-height:28px;padding:0 10px">Try again</button>':''}</p>`:''}
+   <p class="muted" style="font-size:12px;margin:8px 0 0">Marcus uses the live COT, the 7 majors and gold, and your last trades. For a screen recording he looks at a few still frames, not the movement. He is a review aid, not financial advice.</p></div>`;
+}
+function nImg(file,max,q){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',q))};im.onerror=()=>{URL.revokeObjectURL(u);r('')};im.src=u})}
+function nThumb(dataUrl,max,q){return new Promise(r=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',q))};im.onerror=()=>r('');im.src=dataUrl})}
+function nFrames(file,n){return new Promise(res=>{
+  const v=document.createElement('video'),u=URL.createObjectURL(file),out=[];v.muted=true;v.playsInline=true;v.preload='auto';let dead=false;
+  const fin=r=>{if(dead)return;dead=true;URL.revokeObjectURL(u);v.removeAttribute('src');res(r)};
+  const to=setTimeout(()=>fin(out.length?out:null),40000);
+  v.onerror=()=>{clearTimeout(to);fin(null)};
+  v.onloadedmetadata=async()=>{
+    const dur=v.duration;if(!isFinite(dur)||dur<=0){clearTimeout(to);return fin(null)}
+    for(let i=0;i<n;i++){
+      const t=Math.min(dur-0.05,Math.max(0,dur*(i+0.5)/n));
+      try{await new Promise((ok,no)=>{const h=()=>{v.removeEventListener('seeked',h);ok()};v.addEventListener('seeked',h);v.currentTime=t;setTimeout(()=>no(new Error('seek')),8000)});
+        const k=Math.min(1,1000/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(v.videoWidth*k));c.height=Math.max(1,Math.round(v.videoHeight*k));c.getContext('2d').drawImage(v,0,0,c.width,c.height);out.push(c.toDataURL('image/jpeg',.68))}catch(e){break}
+    }
+    clearTimeout(to);fin(out.length?out:null)};
+  v.src=u})}
+async function nAdd(files){
+  nErr='';let imgs=nPend.filter(p=>!p.vid).length,hasVid=nPend.some(p=>p.vid);
+  for(const f of files){
+    if(/^video\//.test(f.type)){
+      if(hasVid){nErr='Add one video at a time.';continue}
+      if(f.size>300*1024*1024){nErr='That video is too large (over 300 MB). Take a few screenshots instead.';continue}
+      nBusy=true;render();
+      const fr=await nFrames(f,Math.max(2,Math.min(6,8-imgs)));
+      nBusy=false;
+      if(!fr){nErr='This video cannot be read in the browser (some phone video formats are not supported). Take screenshots from it instead.';continue}
+      const th=await nThumb(fr[0],480,.55);nPend.push({vid:f.name.slice(0,60),frames:fr,thumb:th,src:fr});hasVid=true;
+    }else if(/^image\//.test(f.type)){
+      if(imgs+(hasVid?3:0)>=8){nErr='You can send up to 8 pictures at a time.';continue}
+      const big=await nImg(f,1280,.72);if(!big){nErr='One picture could not be read.';continue}
+      nPend.push({thumb:await nThumb(big,480,.55),src:[big]});imgs++;
+    }
+  }
+  render();
+}
+function nSave(r,text,pics,vd,vf){
+  const e={id:'dn'+Date.now()+Math.random().toString(36).slice(2,6),date:nDay(),r,t:text,ts:Date.now(),upd:Date.now()};
+  if(pics&&pics.length)e.im=pics;if(vd){e.vd=vd;if(vf)e.vf=vf}
+  S.dnotes=S.dnotes||[];S.dnotes.push(e);save();return e;
+}
+function nHist(d,exclId){
+  return nEntries(d).filter(x=>x.id!==exclId&&x.t).slice(-12).map(x=>({role:x.r==='ai'?'assistant':'user',content:x.t+(x.r!=='ai'&&((x.im&&x.im.length)||x.vd)?' [with a picture, not shown again]':'')}));
+}
+async function nSend(ask){
+  const text=($('#nt_text')?$('#nt_text').value:nDraft).trim();nDraft=text;
+  if(!text&&!nPend.length)return;
+  if(ask&&!user){openLogin('Sign in to ask Marcus.');return}
+  const vp=nPend.find(p=>p.vid),pics=nPend.map(p=>p.thumb).filter(Boolean).slice(0,6);
+  const send=[].concat(...nPend.map(p=>p.src)).slice(0,8);
+  const me=nSave('me',text,vp?[vp.thumb].filter(Boolean):pics,vp?vp.vid:'',vp?vp.frames.length:0);
+  nDraft='';try{localStorage.removeItem(nKey(nDay()))}catch(e){}
+  nPend=[];nErr='';
+  if(!ask){render();return}
+  nLast={text,send,video:vp?vp.vid:'',id:me.id,date:me.date};nBusy=true;render();
+  await nAsk();
+}
+async function nAsk(){
+  const L=nLast;if(!L)return;nBusy=true;nErr='';render();
+  try{
+    const r=await api('/functions/v1/desk-agent',{method:'POST',body:JSON.stringify({text:L.text,images:L.send,video:L.video,history:nHist(L.date,L.id),date:L.date,tz:S.tz})},true);
+    if(!r||!r.reply)throw new Error('Marcus gave no answer. Try again.');
+    const prev=nDate;nDate=L.date;nSave('ai',r.reply);nDate=prev;nLast=null;
+  }catch(x){nErr=isNet(x)?'Cannot reach Marcus. Check your connection. Your note is saved.':x.status===401?'Please sign in again. Your note is saved.':((x.message||'Marcus could not answer.')+' Your note is saved.')}
+  nBusy=false;render();
+}
+document.addEventListener('input',e=>{if(e.target.id==='nt_text'){nDraft=e.target.value;try{localStorage.setItem(nKey(nDay()),nDraft)}catch(x){}}});
+document.addEventListener('change',e=>{if(e.target.id==='nt_file'){const f=[...e.target.files];e.target.value='';nAdd(f)}});
+function nShift(k){const d=new Date(nDay()+'T12:00:00');d.setDate(d.getDate()+k);nDate=iso(d);nDraft='';nPend=[];nErr='';nLast=null;render()}
+function nView(id,i){const x=(S.dnotes||[]).find(y=>y.id===id);if(!x||!x.im||!x.im[i])return;const d=$('#dlg');d.innerHTML=`<div><img src="${esc(x.im[i])}" alt="Picture" style="max-width:100%;border-radius:8px"><div class="row" style="margin-top:8px"><button data-close="1">Close</button></div></div>`;d.showModal()}
 function vCot(){
   const head=`<div class="bar"><h2>COT report</h2><button data-cotr="1">Refresh</button></div>`;
   if(!user)return head+`<div class="card"><p class="muted" style="margin:0">Sign in to see the latest Commitments of Traders report.</p></div>`;
@@ -1572,7 +1671,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1590,6 +1689,16 @@ document.addEventListener('click',e=>{
   else if(D.gref){gbAt=0;fetchGold()}
   else if(D.gai){gaiFail=0;fetchGai();return}
   else if(D.ana!==undefined){runAna(!!D.fresh);return}
+  else if(D.ntf){const f=$('#nt_file');if(f)f.click();return}
+  else if(D.nts){nSend(false);return}
+  else if(D.nta){nSend(true);return}
+  else if(D.ntr){nAsk();return}
+  else if(D.ntx!==undefined){nPend.splice(+D.ntx,1);render();return}
+  else if(D.ntd){if(confirm('Delete this note?')){tomb(D.ntd);S.dnotes=(S.dnotes||[]).filter(x=>x.id!==D.ntd);save();render()}return}
+  else if(D.ntp){nShift(+D.ntp);return}
+  else if(D.ntt){nDate=nToday();nDraft='';nPend=[];nErr='';nLast=null;render();return}
+  else if(D.ntq!==undefined){nDraft=NQ[+D.ntq]||'';render();return}
+  else if(D.ntv){const q=D.ntv.split('|');nView(q[0],+q[1]);return}
   else if(D.ggo){S.lv={...(S.lv||{}),cur:'XAUUSD',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='XAUUSD';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
   else if(D.fxw){fxw=D.fxw}
   else if(D.reset)return openReset();
@@ -2171,7 +2280,7 @@ const tomb=(...ids)=>{S.del=S.del||{};ids.forEach(i=>S.del[i]=1)};
 function mergeData(c,l){
   const del={...(c.del||{}),...(l.del||{})};
   const u=(a,b)=>{const m=new Map();for(const x of [...(a||[]),...(b||[])]){if(del[x.id])continue;const o=m.get(x.id);if(!o||(x.upd||0)>=(o.upd||0))m.set(x.id,x)}return [...m.values()]};
-  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tvl:u(c.tvl,l.tvl),notes:{...(c.notes||{}),...(l.notes||{})}};
+  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tvl:u(c.tvl,l.tvl),dnotes:u(c.dnotes,l.dnotes),notes:{...(c.notes||{}),...(l.notes||{})}};
 }
 async function push(){
   clearTimeout(pt);if(!user)return;
@@ -2180,7 +2289,7 @@ async function push(){
   let changed=false;
   try{
     const rows=await api('/rest/v1/journal?select=data&user_id=eq.'+user.id,{},true),c=rows&&rows[0]&&rows[0].data;
-    if(c&&Object.keys(c).length){const m=mergeData(c,S),k=o=>[o.trades.length,o.events.length,o.shots.length,(o.caps||[]).length,Object.keys(o.notes||{}).length].join();changed=k(m)!==k(S);S=m;S.shots=S.shots||[];S.trades=S.trades||[];S.events=S.events||[]}
+    if(c&&Object.keys(c).length){const m=mergeData(c,S),k=o=>[o.trades.length,o.events.length,o.shots.length,(o.caps||[]).length,(o.dnotes||[]).length,Object.keys(o.notes||{}).length].join();changed=k(m)!==k(S);S=m;S.shots=S.shots||[];S.trades=S.trades||[];S.events=S.events||[]}
     const body=JSON.stringify({user_id:user.id,data:S,updated_at:new Date().toISOString()});
     await api('/rest/v1/journal?on_conflict=user_id',{method:'POST',keepalive:body.length<60000,headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body},true);
   }catch(x){err=x}
