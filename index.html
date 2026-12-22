@@ -510,7 +510,7 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);co
 dialog::backdrop{background:rgba(0,0,0,.5)}
 label{display:block;font-size:13px;color:var(--mute);margin-top:10px}
 input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:40px}
-.nt{padding:10px 0;border-top:1px solid var(--line)}.nt:first-child{border-top:0}.nt .who{font-size:12px;font-weight:700;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:8px}.nt.ai .who{color:var(--acc)}.nt .tx{white-space:pre-wrap;word-break:break-word;margin:3px 0;font-size:15px}.nth{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.nth img{width:84px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}.ntp{position:relative}.ntp button{position:absolute;top:-6px;right:-6px;min-height:0;width:22px;height:22px;padding:0;border-radius:11px;font-size:12px;line-height:1}#nt_text{width:100%;min-height:96px;box-sizing:border-box}
+.dn{padding:10px 0;border-top:1px solid var(--line)}.dn:first-child{border-top:0}.dn .who{font-size:12px;font-weight:700;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:8px}.dn.ai .who{color:var(--acc)}.dn .tx{white-space:pre-wrap;word-break:break-word;margin:3px 0;font-size:15px}.nth{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.nth img{width:84px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}.ntp{position:relative}.ntp button{position:absolute;top:-6px;right:-6px;min-height:0;width:22px;height:22px;padding:0;border-radius:11px;font-size:12px;line-height:1}#nt_text{width:100%;min-height:96px;box-sizing:border-box}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chips button{padding:4px 10px;min-height:32px;font-size:13px}.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 a{color:var(--acc)}.links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
@@ -1196,7 +1196,7 @@ const NQ=['What is the best pair to trade now?','Analyse the chart in my screens
 function vNotes(){
   const d=nDay(),list=nEntries(d),isT=d===nToday();
   if(!nDraft){try{nDraft=localStorage.getItem(nKey(d))||''}catch(e){}}
-  const rows=list.map(x=>`<div class="nt ${x.r==='ai'?'ai':''}"><div class="who"><span>${x.r==='ai'?'🔍 Marcus Hale · Chart analyst':'You'} · ${esc(nTime(x.ts))}</span><button data-ntd="${esc(x.id)}" aria-label="Delete this note" style="min-height:28px;padding:0 8px">✕</button></div>
+  const rows=list.map(x=>`<div class="dn ${x.r==='ai'?'ai':''}"><div class="who"><span>${x.r==='ai'?'🔍 Marcus Hale · Chart analyst':'You'} · ${esc(nTime(x.ts))}</span><button data-ntd="${esc(x.id)}" aria-label="Delete this note" style="min-height:28px;padding:0 8px">✕</button></div>
     ${x.t?`<div class="tx">${esc(x.t)}</div>`:''}
     ${(x.im&&x.im.length)||x.vd?`<div class="nth">${(x.im||[]).map((u,i)=>`<img src="${esc(u)}" alt="Attached picture" data-ntv="${esc(x.id)}|${i}">`).join('')}</div>`:''}
     ${x.vd?`<div class="muted" style="font-size:12px">🎞 Video: ${esc(x.vd)}${x.vf?' · Marcus looked at '+x.vf+' still frames':''}</div>`:''}</div>`).join('');
