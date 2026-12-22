@@ -1519,7 +1519,22 @@ function liveShell(){
 }
 
 // Chart analyst (Marcus Hale): scans the selected chart for major support and resistance and gives a plan (chart-analyst Edge Function).
-let ana={},anaBusy='',anaErr='';
+let ana={},anaBusy='',anaErr='',anaSaved={};
+function anaText(r){
+  const f=n=>typeof n==='number'?n.toLocaleString('en',{useGrouping:false,maximumFractionDigits:r.kind==='fx'?(r.symbol.endsWith('JPY')?3:5):2}):'-';
+  const tr=r.trend||{},pl=r.plan||{},ai=r.ai||{},T=x=>({bull:'up',bear:'down'}[(x||{}).t]||'flat');
+  const lv=a=>(a||[]).map(x=>f(x.p)+' ('+x.strength+(x.major?', key':'')+')').join(', ')||'none close';
+  let t='Chart analysis: '+(r.name||r.symbol)+'\nPrice '+f(r.price)+' - bias '+r.bias+'\nDaily '+T(tr.daily)+', 4H '+T(tr.h4)+', 1H '+T(tr.h1)+'\n'+((r.cot||{}).text||'')+'\nResistance: '+lv([...(r.resistances||[])].reverse())+'\nSupport: '+lv(r.supports);
+  if((pl.action||'Wait')==='Wait')t+='\nPlan: wait. '+(pl.status||'');
+  else t+='\nPlan: '+pl.action+' - entry '+f(pl.entry)+', stop '+f(pl.stop)+', target 1 '+f(pl.target1)+' ('+pl.rr1+':1), target 2 '+f(pl.target2)+'. '+(pl.status||'')+'\nCandle: '+((pl.candle||[]).length?pl.candle.join(', '):'not yet');
+  if(ai.summary)t+='\nMarcus: '+ai.summary+(ai.recommendation?'\nRecommendation: '+ai.recommendation:'');
+  return t.slice(0,3900);
+}
+function anaSave(){
+  const e=$('#lv_cur'),sym=e?e.value:'EURUSD',r=ana[sym];if(!r)return;
+  const k=r.symbol+'|'+r.checked_at;if(anaSaved[k])return;
+  const d=nToday(),prev=nDate;nDate=d;nSave('ai',anaText(r));nDate=prev;anaSaved[k]=1;anaPaint();
+}
 function anaHtml(sym){
   const r=ana[sym];
   if(anaBusy===sym)return '<div class="card" style="margin-top:8px"><b>🔍 Marcus Hale · Chart analyst</b><p class="muted" style="font-size:13px;margin:4px 0 0">Scanning the daily, 4H and 1H charts for support and resistance…</p></div>';
@@ -1544,6 +1559,7 @@ function anaHtml(sym){
   const aiTxt=ai.summary?`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><div class="muted" style="font-size:12px">Marcus's read</div><p style="font-size:13px;margin:2px 0">${esc(ai.summary)}</p>${ai.recommendation?`<p style="font-size:13px;margin:2px 0"><b>Recommendation:</b> ${esc(ai.recommendation)}</p>`:''}${ai.risk?`<p class="muted" style="font-size:12px;margin:2px 0">⚠ ${esc(ai.risk)}</p>`:''}</div>`:
     `<p class="muted" style="font-size:12px;margin:8px 0 0">${ai.error==='no_key'?'The written read is off because the Claude API key is not set in Supabase. The levels and plan above still work.':ai.error?'The written read is not available right now. The levels and plan above still work.':''}</p>`;
   return `<div class="card" style="margin-top:8px"><div class="bar"><b>🔍 Marcus Hale · Chart analyst</b><button data-ana="1" data-fresh="1" ${anaBusy?'disabled':''} aria-label="Scan again">Scan again</button></div>
+   <div class="row" style="margin:2px 0 6px">${anaSaved[r.symbol+'|'+r.checked_at]?'<span class="win" style="font-size:13px">✓ Saved in today\'s Notes</span><button data-anago="1" style="min-height:32px">Open Notes</button>':'<button class="p" data-anas="1" style="min-height:36px">💾 Save to Notes</button>'}</div>
    <div class="row"><b style="font-size:16px">${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
    <div class="row" style="font-size:14px"><span class="muted">Chart bias</span><b class="${r.bias==='bullish'?'win':r.bias==='bearish'?'loss':'muted'}">${esc(r.bias)}</b></div>
    <div style="font-size:13px;margin:2px 0">Daily ${T((tr.daily||{}).t)} · 4H ${T((tr.h4||{}).t)} · 1H ${T((tr.h1||{}).t)}</div>
@@ -1671,7 +1687,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-anas],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1689,6 +1705,8 @@ document.addEventListener('click',e=>{
   else if(D.gref){gbAt=0;fetchGold()}
   else if(D.gai){gaiFail=0;fetchGai();return}
   else if(D.ana!==undefined){runAna(!!D.fresh);return}
+  else if(D.anas){anaSave();return}
+  else if(D.anago){const dl=$('#lvd');if(dl&&dl.open)dl.open=false;nDate=nToday();tab='notes';render();return}
   else if(D.ntf){const f=$('#nt_file');if(f)f.click();return}
   else if(D.nts){nSend(false);return}
   else if(D.nta){nSend(true);return}
