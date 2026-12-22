@@ -1189,20 +1189,46 @@ let nDate='',nDraft='',nPend=[],nBusy=false,nErr='',nLast=null;
 const nKey=d=>'tjnd'+d;
 function nToday(){return iso(new Date())}
 function nDay(){if(!nDate)nDate=nToday();return nDate}
-function nEntries(d){return (S.dnotes||[]).filter(x=>x.date===d).sort((a,b)=>(a.ts||0)-(b.ts||0))}
+// Notes are stored in their own Supabase table (desk_notes) so every question and answer is kept. A copy stays on this device.
+let DN=[],DNdel=[],dnMsg='',dnBusy=false,dnLoaded=false;
+function dnKey(){return 'tjdn_'+(user?user.id:'guest')}
+let dnUid='';
+function dnLocal(){try{const j=JSON.parse(localStorage.getItem(dnKey())||'null');if(j){DN=j.n||[];DNdel=j.d||[]}else{DN=[];DNdel=[]}}catch(e){DN=[];DNdel=[]}
+  if(user){try{const g=JSON.parse(localStorage.getItem('tjdn_guest')||'null');if(g&&g.n&&g.n.length){const have=new Set(DN.map(x=>x.id));g.n.forEach(x=>{if(!have.has(x.id))DN.push({...x,sy:0})});localStorage.removeItem('tjdn_guest')}}catch(e){}}
+  if(S.dnotes&&S.dnotes.length){const have=new Set(DN.map(x=>x.id));S.dnotes.forEach(x=>{if(!have.has(x.id))DN.push({...x,sy:0})})}
+  if(S.dnotes){delete S.dnotes;try{localStorage.setItem('tj1',JSON.stringify(S))}catch(e){}}}
+function dnStore(){const o=()=>JSON.stringify({n:DN,d:DNdel});try{localStorage.setItem(dnKey(),o())}catch(e){const keep=DN.map(x=>x.sy?{...x,im:[]}:x);try{localStorage.setItem(dnKey(),JSON.stringify({n:keep,d:DNdel}))}catch(e2){}}}
+const dnRow=x=>({id:x.id,day:x.date,role:x.r==='ai'?'ai':'me',body:x.t||'',images:x.im||[],video:x.vd||null,frames:x.vf||null,created_at:new Date(x.ts||Date.now()).toISOString()});
+const dnFrom=r=>({id:r.id,date:r.day,r:r.role,t:r.body,ts:Date.parse(r.created_at),im:Array.isArray(r.images)?r.images:[],vd:r.video||'',vf:r.frames||0,sy:1});
+async function dnSync(quiet){
+  if(!user||dnBusy)return;dnBusy=true;if(!quiet){dnMsg='Syncing notes…'}
+  try{
+    for(const id of DNdel.slice()){await api('/rest/v1/desk_notes?id=eq.'+encodeURIComponent(id)+'&user_id=eq.'+user.id,{method:'DELETE'},true);DNdel=DNdel.filter(z=>z!==id)}
+    const un=DN.filter(x=>!x.sy);
+    for(const x of un){await api('/rest/v1/desk_notes?on_conflict=user_id,id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({...dnRow(x),user_id:user.id})},true);x.sy=1}
+    const rows0=await api('/rest/v1/desk_notes?select=id,day,role,body,images,video,frames,created_at&user_id=eq.'+user.id+'&order=created_at.asc&limit=2000',{},true),rows=Array.isArray(rows0)?rows0:[];
+    const rm=new Map(rows.map(r=>[r.id,dnFrom(r)]));
+    DN.filter(x=>!x.sy).forEach(x=>rm.set(x.id,x));
+    DN=[...rm.values()];dnMsg='';
+  }catch(e){dnMsg=e.status===401?'Sign in again to save notes to your account.':(isNet(e)?'Offline. Notes are kept on this device and will upload later.':'Could not save to your account: '+(e.message||'error')+'. Notes are kept on this device.')}
+  dnBusy=false;dnStore();if(tab==='notes'&&!nBusy&&document.activeElement!==$('#nt_text'))render()
+}
+function nEntries(d){return DN.filter(x=>x.date===d).sort((a,b)=>(a.ts||0)-(b.ts||0))}
 function nTime(ts){try{return new Date(ts).toLocaleTimeString('en',{timeZone:S.tz,hour:'2-digit',minute:'2-digit',hour12:false})}catch(e){return ''}}
 function nPretty(d){try{return new Date(d+'T12:00:00').toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){return d}}
 const NQ=['What is the best pair to trade now?','Analyse the chart in my screenshot: support, resistance and a plan.','Review my trades from this week.'];
 function vNotes(){
+  const uid=user?user.id:'';if(uid!==dnUid){dnUid=uid;dnLoaded=false;dnMsg=''}
+  if(!dnLoaded&&!dnBusy){dnLoaded=true;dnLocal();if(user)dnSync(true)}
   const d=nDay(),list=nEntries(d),isT=d===nToday();
   if(!nDraft){try{nDraft=localStorage.getItem(nKey(d))||''}catch(e){}}
-  const rows=list.map(x=>`<div class="dn ${x.r==='ai'?'ai':''}"><div class="who"><span>${x.r==='ai'?'🔍 Marcus Hale · Chart analyst':'You'} · ${esc(nTime(x.ts))}</span><button data-ntd="${esc(x.id)}" aria-label="Delete this note" style="min-height:28px;padding:0 8px">✕</button></div>
+  const rows=list.map(x=>`<div class="dn ${x.r==='ai'?'ai':''}"><div class="who"><span>${x.r==='ai'?'🔍 Marcus Hale · Chart analyst':'You'} · ${esc(nTime(x.ts))} · ${x.sy?'☁ saved':'⏳ on this device'}</span><button data-ntd="${esc(x.id)}" aria-label="Delete this note" style="min-height:28px;padding:0 8px">✕</button></div>
     ${x.t?`<div class="tx">${esc(x.t)}</div>`:''}
     ${(x.im&&x.im.length)||x.vd?`<div class="nth">${(x.im||[]).map((u,i)=>`<img src="${esc(u)}" alt="Attached picture" data-ntv="${esc(x.id)}|${i}">`).join('')}</div>`:''}
     ${x.vd?`<div class="muted" style="font-size:12px">🎞 Video: ${esc(x.vd)}${x.vf?' · Marcus looked at '+x.vf+' still frames':''}</div>`:''}</div>`).join('');
   const pend=nPend.map((p,i)=>`<span class="ntp"><img src="${esc(p.thumb)}" alt="Picture to send" style="width:84px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"><button data-ntx="${i}" aria-label="Remove">✕</button></span>`).join('');
   return `<div class="bar"><h2>Notes</h2><span><button data-ntp="-1" aria-label="Previous day">‹</button> <b>${esc(nPretty(d))}</b> <button data-ntp="1" aria-label="Next day">›</button>${isT?'':' <button data-ntt="1">Today</button>'}</span></div>
-  <div class="card">${rows||`<p class="muted" style="margin:0">No notes for this day yet. Write below. Everything you write and every answer from Marcus is saved here automatically.</p>`}</div>
+  ${!user?`<p class="muted" style="font-size:12px;margin:0 0 6px">Not signed in. Notes stay on this device only. Sign in to save them to your account.</p>`:''}${dnMsg?`<p class="muted" style="font-size:12px;margin:0 0 6px">${esc(dnMsg)}</p>`:''}<div class="card">${rows||`<p class="muted" style="margin:0">No notes for this day yet. Write below. Everything you write and every answer from Marcus is saved here automatically.</p>`}</div>
   <div class="card"><b>Write a note or ask Marcus</b>
    <div class="chips">${NQ.map((q,i)=>`<button data-ntq="${i}">${esc(q.length>34?q.slice(0,32)+'…':q)}</button>`).join('')}</div>
    <textarea id="nt_text" placeholder="Write your note or question. For example: What is the best pair to trade now?" maxlength="4000">${esc(nDraft)}</textarea>
@@ -1250,7 +1276,7 @@ async function nAdd(files){
 function nSave(r,text,pics,vd,vf){
   const e={id:'dn'+Date.now()+Math.random().toString(36).slice(2,6),date:nDay(),r,t:text,ts:Date.now(),upd:Date.now()};
   if(pics&&pics.length)e.im=pics;if(vd){e.vd=vd;if(vf)e.vf=vf}
-  S.dnotes=S.dnotes||[];S.dnotes.push(e);save();return e;
+  e.sy=0;DN.push(e);dnStore();dnSync(true);return e;
 }
 function nHist(d,exclId){
   return nEntries(d).filter(x=>x.id!==exclId&&x.t).slice(-12).map(x=>({role:x.r==='ai'?'assistant':'user',content:x.t+(x.r!=='ai'&&((x.im&&x.im.length)||x.vd)?' [with a picture, not shown again]':'')}));
@@ -1280,7 +1306,7 @@ async function nAsk(){
 document.addEventListener('input',e=>{if(e.target.id==='nt_text'){nDraft=e.target.value;try{localStorage.setItem(nKey(nDay()),nDraft)}catch(x){}}});
 document.addEventListener('change',e=>{if(e.target.id==='nt_file'){const f=[...e.target.files];e.target.value='';nAdd(f)}});
 function nShift(k){const d=new Date(nDay()+'T12:00:00');d.setDate(d.getDate()+k);nDate=iso(d);nDraft='';nPend=[];nErr='';nLast=null;render()}
-function nView(id,i){const x=(S.dnotes||[]).find(y=>y.id===id);if(!x||!x.im||!x.im[i])return;const d=$('#dlg');d.innerHTML=`<div><img src="${esc(x.im[i])}" alt="Picture" style="max-width:100%;border-radius:8px"><div class="row" style="margin-top:8px"><button data-close="1">Close</button></div></div>`;d.showModal()}
+function nView(id,i){const x=DN.find(y=>y.id===id);if(!x||!x.im||!x.im[i])return;const d=$('#dlg');d.innerHTML=`<div><img src="${esc(x.im[i])}" alt="Picture" style="max-width:100%;border-radius:8px"><div class="row" style="margin-top:8px"><button data-close="1">Close</button></div></div>`;d.showModal()}
 function vCot(){
   const head=`<div class="bar"><h2>COT report</h2><button data-cotr="1">Refresh</button></div>`;
   if(!user)return head+`<div class="card"><p class="muted" style="margin:0">Sign in to see the latest Commitments of Traders report.</p></div>`;
@@ -1519,7 +1545,22 @@ function liveShell(){
 }
 
 // Chart analyst (Marcus Hale): scans the selected chart for major support and resistance and gives a plan (chart-analyst Edge Function).
-let ana={},anaBusy='',anaErr='';
+let ana={},anaBusy='',anaErr='',anaSaved={};
+function anaText(r){
+  const f=n=>typeof n==='number'?n.toLocaleString('en',{useGrouping:false,maximumFractionDigits:r.kind==='fx'?(r.symbol.endsWith('JPY')?3:5):2}):'-';
+  const tr=r.trend||{},pl=r.plan||{},ai=r.ai||{},T=x=>({bull:'up',bear:'down'}[(x||{}).t]||'flat');
+  const lv=a=>(a||[]).map(x=>f(x.p)+' ('+x.strength+(x.major?', key':'')+')').join(', ')||'none close';
+  let t='Chart analysis: '+(r.name||r.symbol)+'\nPrice '+f(r.price)+' - bias '+r.bias+'\nDaily '+T(tr.daily)+', 4H '+T(tr.h4)+', 1H '+T(tr.h1)+'\n'+((r.cot||{}).text||'')+'\nResistance: '+lv([...(r.resistances||[])].reverse())+'\nSupport: '+lv(r.supports);
+  if((pl.action||'Wait')==='Wait')t+='\nPlan: wait. '+(pl.status||'');
+  else t+='\nPlan: '+pl.action+' - entry '+f(pl.entry)+', stop '+f(pl.stop)+', target 1 '+f(pl.target1)+' ('+pl.rr1+':1), target 2 '+f(pl.target2)+'. '+(pl.status||'')+'\nCandle: '+((pl.candle||[]).length?pl.candle.join(', '):'not yet');
+  if(ai.summary)t+='\nMarcus: '+ai.summary+(ai.recommendation?'\nRecommendation: '+ai.recommendation:'');
+  return t.slice(0,3900);
+}
+function anaSave(){
+  const e=$('#lv_cur'),sym=e?e.value:'EURUSD',r=ana[sym];if(!r)return;
+  const k=r.symbol+'|'+r.checked_at;if(anaSaved[k])return;
+  const d=nToday(),prev=nDate;nDate=d;nSave('ai',anaText(r));nDate=prev;anaSaved[k]=1;anaPaint();
+}
 function anaHtml(sym){
   const r=ana[sym];
   if(anaBusy===sym)return '<div class="card" style="margin-top:8px"><b>🔍 Marcus Hale · Chart analyst</b><p class="muted" style="font-size:13px;margin:4px 0 0">Scanning the daily, 4H and 1H charts for support and resistance…</p></div>';
@@ -1544,6 +1585,7 @@ function anaHtml(sym){
   const aiTxt=ai.summary?`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><div class="muted" style="font-size:12px">Marcus's read</div><p style="font-size:13px;margin:2px 0">${esc(ai.summary)}</p>${ai.recommendation?`<p style="font-size:13px;margin:2px 0"><b>Recommendation:</b> ${esc(ai.recommendation)}</p>`:''}${ai.risk?`<p class="muted" style="font-size:12px;margin:2px 0">⚠ ${esc(ai.risk)}</p>`:''}</div>`:
     `<p class="muted" style="font-size:12px;margin:8px 0 0">${ai.error==='no_key'?'The written read is off because the Claude API key is not set in Supabase. The levels and plan above still work.':ai.error?'The written read is not available right now. The levels and plan above still work.':''}</p>`;
   return `<div class="card" style="margin-top:8px"><div class="bar"><b>🔍 Marcus Hale · Chart analyst</b><button data-ana="1" data-fresh="1" ${anaBusy?'disabled':''} aria-label="Scan again">Scan again</button></div>
+   <div class="row" style="margin:2px 0 6px">${anaSaved[r.symbol+'|'+r.checked_at]?'<span class="win" style="font-size:13px">✓ Saved in today\'s Notes</span><button data-anago="1" style="min-height:32px">Open Notes</button>':'<button class="p" data-anas="1" style="min-height:36px">💾 Save to Notes</button>'}</div>
    <div class="row"><b style="font-size:16px">${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
    <div class="row" style="font-size:14px"><span class="muted">Chart bias</span><b class="${r.bias==='bullish'?'win':r.bias==='bearish'?'loss':'muted'}">${esc(r.bias)}</b></div>
    <div style="font-size:13px;margin:2px 0">Daily ${T((tr.daily||{}).t)} · 4H ${T((tr.h4||{}).t)} · 1H ${T((tr.h1||{}).t)}</div>
@@ -1671,7 +1713,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-anas],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1689,12 +1731,14 @@ document.addEventListener('click',e=>{
   else if(D.gref){gbAt=0;fetchGold()}
   else if(D.gai){gaiFail=0;fetchGai();return}
   else if(D.ana!==undefined){runAna(!!D.fresh);return}
+  else if(D.anas){anaSave();return}
+  else if(D.anago){const dl=$('#lvd');if(dl&&dl.open)dl.open=false;nDate=nToday();tab='notes';render();return}
   else if(D.ntf){const f=$('#nt_file');if(f)f.click();return}
   else if(D.nts){nSend(false);return}
   else if(D.nta){nSend(true);return}
   else if(D.ntr){nAsk();return}
   else if(D.ntx!==undefined){nPend.splice(+D.ntx,1);render();return}
-  else if(D.ntd){if(confirm('Delete this note?')){tomb(D.ntd);S.dnotes=(S.dnotes||[]).filter(x=>x.id!==D.ntd);save();render()}return}
+  else if(D.ntd){if(confirm('Delete this note?')){const x=DN.find(y=>y.id===D.ntd);DN=DN.filter(y=>y.id!==D.ntd);if(x&&x.sy)DNdel.push(D.ntd);dnStore();dnSync(true);render()}return}
   else if(D.ntp){nShift(+D.ntp);return}
   else if(D.ntt){nDate=nToday();nDraft='';nPend=[];nErr='';nLast=null;render();return}
   else if(D.ntq!==undefined){nDraft=NQ[+D.ntq]||'';render();return}
@@ -2280,7 +2324,7 @@ const tomb=(...ids)=>{S.del=S.del||{};ids.forEach(i=>S.del[i]=1)};
 function mergeData(c,l){
   const del={...(c.del||{}),...(l.del||{})};
   const u=(a,b)=>{const m=new Map();for(const x of [...(a||[]),...(b||[])]){if(del[x.id])continue;const o=m.get(x.id);if(!o||(x.upd||0)>=(o.upd||0))m.set(x.id,x)}return [...m.values()]};
-  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tvl:u(c.tvl,l.tvl),dnotes:u(c.dnotes,l.dnotes),notes:{...(c.notes||{}),...(l.notes||{})}};
+  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tvl:u(c.tvl,l.tvl),notes:{...(c.notes||{}),...(l.notes||{})}};
 }
 async function push(){
   clearTimeout(pt);if(!user)return;
@@ -2289,7 +2333,7 @@ async function push(){
   let changed=false;
   try{
     const rows=await api('/rest/v1/journal?select=data&user_id=eq.'+user.id,{},true),c=rows&&rows[0]&&rows[0].data;
-    if(c&&Object.keys(c).length){const m=mergeData(c,S),k=o=>[o.trades.length,o.events.length,o.shots.length,(o.caps||[]).length,(o.dnotes||[]).length,Object.keys(o.notes||{}).length].join();changed=k(m)!==k(S);S=m;S.shots=S.shots||[];S.trades=S.trades||[];S.events=S.events||[]}
+    if(c&&Object.keys(c).length){const m=mergeData(c,S),k=o=>[o.trades.length,o.events.length,o.shots.length,(o.caps||[]).length,Object.keys(o.notes||{}).length].join();changed=k(m)!==k(S);S=m;S.shots=S.shots||[];S.trades=S.trades||[];S.events=S.events||[]}
     const body=JSON.stringify({user_id:user.id,data:S,updated_at:new Date().toISOString()});
     await api('/rest/v1/journal?on_conflict=user_id',{method:'POST',keepalive:body.length<60000,headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body},true);
   }catch(x){err=x}
