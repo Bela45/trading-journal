@@ -1340,7 +1340,44 @@ async function fetchGold(){
   catch(x){gbErr=isNet(x)?'Cannot reach the server. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Gold data is unavailable right now.');gbAt=Date.now()-5*60*1000}
   gbBusy=false;if(tab==='ch')render();maybeGai();
 }
-function maybeGold(){if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
+// US30 bias terminal (us30-bias Edge Function): Dow trend on 1H and 4H, VIX fear index, COT, candles and levels.
+let ub=null,ubErr='',ubAt=0,ubBusy=false,ubTf='all';
+async function fetchUs30(){
+  if(!user||ubBusy)return;ubBusy=true;
+  try{const r=await api('/functions/v1/us30-bias',{method:'POST',body:'{}'},true);if(!r||!r.tf||!r.tf['4h']||!r.levels)throw new Error('US30 data is unavailable right now.');ub=r;ubErr='';ubAt=Date.now()}
+  catch(x){ubErr=isNet(x)?'Cannot reach the server. Check your connection.':x.status===401?'Please sign in again.':(x.message||'US30 data is unavailable right now.');ubAt=Date.now()-5*60*1000}
+  ubBusy=false;if(tab==='ch')render();
+}
+function us30Card(){
+  const head=`<div class="bar"><b>US30 bias terminal</b><button data-uref="1" aria-label="Refresh US30">↻</button></div>`;
+  let body;
+  if(!user)body='<p class="muted" style="margin:0">Sign in to see the US30 bias.</p>';
+  else if(!ub)body=`<p class="muted" style="margin:0">${ubErr?esc(ubErr):'Reading the Dow and VIX charts…'}</p>`;
+  else{
+    const v=ubTf==='all'?{bias:ub.bias,score:ub.score}:ub.tf[ubTf],lab=v.bias,cls2=lab==='bullish'?'up':lab==='bearish'?'dn':'fl';
+    const conv=Math.min(90,Math.round(Math.min(95,Math.abs(v.score)/0.6*100)));
+    const tf=ubTf==='all'?ub.tf['4h']:ub.tf[ubTf],L=ub.levels||{},closed=ub.lastBar&&Date.now()-Date.parse(ub.lastBar)>3*3600*1000;
+    const ago=ub.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(ub.updated_at))/60000)):0;
+    const tr=t=>t==='bull'?'Up':t==='bear'?'Down':'Flat',f=n=>typeof n==='number'?n.toLocaleString('en',{maximumFractionDigits:2}):'–';
+    const cot=ub.cot?`<div class="gr"><span class="muted">Big-trader positions (COT)</span><b>${esc(ub.cot.bias)}</b></div>`:'';
+    body=`<div class="gtf" role="tablist">${[['all','Combined'],['1h','1H'],['4h','4H']].map(([k,n])=>`<button class="${ubTf===k?'on':''}" data-utf="${k}">${n}</button>`).join('')}</div>
+    <div class="row" style="align-items:flex-end"><div><div class="muted" style="font-size:12px">Directional bias</div><div class="gb ${cls2}">${lab.toUpperCase()}</div></div><div style="text-align:right"><div class="muted" style="font-size:12px">Signal strength</div><b style="font-size:20px">${lab==='neutral'?'–':conv+'%'}</b></div></div>
+    <div class="gbar" aria-hidden="true"><i style="width:${lab==='neutral'?8:conv}%"></i></div>
+    ${ubTf==='all'?`<div class="muted" style="font-size:13px">${ub.aligned?'1H and 4H agree.':'1H and 4H do not fully agree. The 4H counts more.'}</div>`:''}
+    <div class="gr"><span>US30 (Dow)</span><b>${tr(tf.dow.trend)} · RSI ${tf.dow.rsi}</b></div>
+    ${tf.vix?`<div class="gr"><span>VIX fear index ${ub.vixLevel!=null?ub.vixLevel:''}</span><b>${tr(tf.vix.trend)} · RSI ${tf.vix.rsi}</b></div>`:'<div class="gr"><span>VIX fear index</span><b class="muted">not available</b></div>'}${cot}
+    <div class="row" style="gap:10px;margin-top:6px"><div style="flex:1"><div class="muted" style="font-size:12px">US30, last 60 hours</div>${spark(ub.spark&&ub.spark.dow,'#34d399')}</div>${ub.spark&&ub.spark.vix&&ub.spark.vix.length?`<div style="flex:1"><div class="muted" style="font-size:12px">VIX</div>${spark(ub.spark.vix,'#f87171')}</div>`:''}</div>
+    <ul>${(ub.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join('')}</ul>
+    <div class="gr" style="margin-top:8px"><span class="muted">Price</span><b>${f(L.price)}</b></div>
+    <div class="gr"><span class="muted">Support / resistance (4H)</span><b>${f(L.support)} / ${f(L.resistance)}</b></div>
+    ${L.flip?`<div class="gr"><span class="muted">Idea is wrong if price ${ub.bias==='bullish'?'falls below':'rises above'}</span><b>${f(L.flip)}</b></div><div class="gr"><span class="muted">First target (1.5 × 4H range)</span><b>${f(L.target)}</b></div>`:'<div class="muted" style="font-size:13px;margin-top:6px">No clear direction. Waiting for the 4H chart to pick a side is a valid choice.</div>'}
+    ${goldCandle(ub)}
+    <div class="gl"><button data-ugo="1">Show US30 chart</button></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'The US market is closed, so this reads the last prices. ':''}Updated ${ago<1?'just now':ago+' min ago'}${ub.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on the Dow and the VIX. Prices come from the Dow Jones index${ub.sources&&ub.sources.dow==='YM=F'?' futures':''}, so levels can differ a little from your broker's US30. This is a review aid, not financial advice.</p>`;
+  }
+  return `<div class="card gt" id="us30Card">${head}${body}</div>`;
+}
+function maybeGold(){if(user&&tab==='ch'&&!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
 // AI worker: Claude checks the gold bias against your conditions (gold-verifier Edge Function).
 // Runs by itself when the gold picture changes (bias, COT, trend, candle or price reaching a level) and at least every 2 hours
 // while the Charts tab is open and the market is open; Re-check runs it now.
@@ -1636,7 +1673,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{if(e.target.id!=='lv_reset')return;S.lv={...(S.lv||{}),st:[],sma:'',ema:''};document.querySelectorAll('[data-ind]').forEach(x=>x.checked=false);$('#lv_sma').value='';$('#lv_ema').value='';save();indUi();loadLive()});
 function vCh(){
   const tv=s=>`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(TVS[s]||'FX:'+s)}`;
-  return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div class="lvgrid"><div id="liveSec">${liveShell()}</div><div id="goldSec">${goldCard()}</div></div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
+  return `<h2>Charts</h2><div id="chartsPane"><div id="fxSec">${strengthCard()}${directionCard()}</div><div class="lvgrid"><div id="liveSec">${liveShell()}</div><div id="goldSec">${goldCard()}${us30Card()}</div></div><div id="chRest"><div class="chips">${PAIRS.map(p=>`<button class="${p===chartSym?'on':''}" data-sym="${p}">${LBL[p]||p}</button>`).join('')}</div>
   <div class="card"><b>${LBL[chartSym]||chartSym}</b><div class="links"><a href="${tv(chartSym)}" target="_blank" rel="noopener">Open in TradingView</a>${tvLayoutOk(S.tvLayout)?`<a href="${esc(S.tvLayout)}" target="_blank" rel="noopener">Open my TradingView layout</a>`:''}</div>
   <p class="muted">Tip: on a chart, press the camera icon, copy the image link or save the snapshot, then attach it to a trade.</p></div>
   <div class="note">The live charts above load from TradingView, so they need an internet connection. The pair buttons open a full TradingView chart in a new tab or in the app.</div></div></div>`;
@@ -1713,7 +1750,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-anas],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-anas],[data-uref],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1729,6 +1766,9 @@ document.addEventListener('click',e=>{
   else if(D.avr){avFail=0;fetchAv();return}
   else if(D.gtf){gbTf=D.gtf;render()}
   else if(D.gref){gbAt=0;fetchGold()}
+  else if(D.uref){ubAt=0;fetchUs30()}
+  else if(D.utf){ubTf=D.utf;render()}
+  else if(D.ugo){S.lv={...(S.lv||{}),cur:'US30',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='US30';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();if(typeof anaPaint==='function'){anaErr='';anaPaint()}(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
   else if(D.gai){gaiFail=0;fetchGai();return}
   else if(D.ana!==undefined){runAna(!!D.fresh);return}
   else if(D.anas){anaSave();return}
