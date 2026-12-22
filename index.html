@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trading Journal</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("tjtheme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
 <style>
@@ -1454,7 +1455,7 @@ function us30Card(){
   }
   return `<div class="card gt" id="us30Card">${head}${body}</div>`;
 }
-function maybeGold(){if(user&&tab==='ch'){if(!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();else maybeUai()}if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
+function maybeGold(){if(user&&tab==='ch')maLoad();if(user&&tab==='ch'){if(!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();else maybeUai()}if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
 // AI worker: Claude checks the gold bias against your conditions (gold-verifier Edge Function).
 // Runs by itself when the gold picture changes (bias, COT, trend, candle or price reaching a level) and at least every 2 hours
 // while the Charts tab is open and the market is open; Re-check runs it now.
@@ -1537,7 +1538,8 @@ const paSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'No
 function u8(b){const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))}
 const paLv=t=>[...new Set(String(t||'').split(/[,\s]+/).map(Number).filter(n=>n>=100&&n<=100000))].slice(0,10);
 const paApi=b=>api('/functions/v1/gold-alerts',{method:'POST',body:JSON.stringify(b)},true);
-const paUp=()=>{if(tab==='ch')render()};
+// Repaints only the alert box, so the page keeps its scroll position and drawings.
+const paUp=()=>{const b=$('#paBox');if(b)b.outerHTML=alertBox();maPaint()};
 async function paInit(){
   if(pa.ok!==null||!user)return;pa.ok=paSupported();
   if(pa.ok){try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
@@ -1586,7 +1588,7 @@ function alertBox(){
   else if(pa.ok===null)b='<p class="muted" style="font-size:13px;margin:0">Checking alerts…</p>';
   else if(!pa.on)b=`<p class="muted" style="font-size:13px;margin:0 0 6px">Get a message on this phone when gold reaches or breaks the major support or resistance, and when a major pair lines up with the COT bias, the 4H trend, a support or resistance level and a confirming candle.</p><div class="gl" style="margin-top:0"><button data-pa="on" ${pa.busy?'disabled':''}>🔔 Turn on alerts on this phone</button></div>${m}`;
   else b=`<div class="gr" style="border-top:0;padding-top:0"><span>🔔 Alerts are <b>on</b> for this phone</span></div><label class="ick" style="margin:6px 0 0;color:#e8eefc"><input type="checkbox" data-pap="gold" ${pa.gold?'checked':''}> Gold at major support or resistance</label><label class="ick" style="margin:2px 0 0;color:#e8eefc"><input type="checkbox" data-pap="pairs" ${pa.pairs?'checked':''}> Major pair setups: COT bias + market structure + support or resistance + candle confirmation</label><label class="ick" style="margin:2px 0 0;color:#e8eefc"><input type="checkbox" data-pap="rt" ${pa.rt?'checked':''}> Only alert when a retest is also seen (fewer, stronger alerts)</label><label style="margin:6px 0 0;color:#9fb0d0">Extra gold price levels to watch (optional)<input id="pa_lv" inputmode="decimal" placeholder="e.g. 3700, 3600" value="${esc(pa.lv)}"></label><div class="gl"><button data-pa="save" ${pa.busy?'disabled':''}>Save levels</button><button data-pa="test" ${pa.busy?'disabled':''}>Send test alert</button><button data-pa="off" ${pa.busy?'disabled':''}>Turn off</button></div>${m}`;
-  return `<div style="border-top:1px solid #1e2a45;margin-top:10px;padding-top:10px">${b}</div>`;
+  return `<div id="paBox" style="border-top:1px solid #1e2a45;margin-top:10px;padding-top:10px">${b}</div>`;
 }
 
 function goldCandle(g){
@@ -1684,7 +1686,7 @@ function liveShell(){
   <div class="links"><button type="button" id="lv_reset">Clear indicators</button></div>
   <p class="muted" style="font-size:12px;margin:4px 0 0">Saved to your account, so they load on every device you sign in on.</p></details>
   <label class="ick" style="margin:8px 0 0"><input type="checkbox" id="lv_draw" ${c.draw!==false?'checked':''}> Drawing tools (trend lines, support and resistance, boxes, Fibonacci)</label>
-  <div class="row" style="margin-top:8px"><button class="p" data-ana="1" id="ana_btn">🔍 Analyst: scan this chart</button></div><div id="anaBox">${anaHtml(cur)}</div>
+  <div class="row" style="margin-top:8px"><button class="p" data-ana="1" id="ana_btn">🔍 Analyst: scan this chart</button></div><div id="anaBox">${anaHtml(cur)}</div><div id="maBox">${maListHtml()}</div>
   <div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div><p class="muted" style="font-size:12px;margin:4px 0 0">Your drawings stay while this chart is open. Changing the pair or timeframe starts a clean chart, so take a snapshot (camera icon) first if you want to keep it. To keep drawings for good, use your own TradingView layout.</p></details></div>`;
 }
 
@@ -1770,8 +1772,83 @@ function anaHtml(sym){
     <div class="muted" style="font-size:12px;margin-top:4px">Resistance (above price)</div>${lv(rr,'loss')}
     <div class="row" style="font-size:14px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);margin:4px 0"><span class="muted">Price now</span><b>${fmt(r.price)}</b></div>
     <div class="muted" style="font-size:12px">Support (below price)</div>${lv(r.supports,'win')}</div>
-   <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Plan</b>${plan}</div>${aiTxt}${anaChatHtml(sym)}
+   <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Plan</b>${plan}<div id="maSet">${maSetHtml(sym)}</div></div>${aiTxt}${anaChatHtml(sym)}
    <p class="muted" style="font-size:12px;margin:8px 0 0">Scanned ${ago}. Levels come from swing highs and lows on the daily and 4H charts, so they can differ a little from your broker's prices${r.source&&r.source!==r.symbol+'=X'?' (prices from '+esc(r.source)+')':''}. This is a review aid, not financial advice. Always use your own stop loss.</p></div>`;
+}
+// Marcus alarms: a phone notification when the trade he planned is ready (marcus-alarms Edge Function checks every 5 minutes).
+const maNew=()=>({list:null,devices:0,busy:false,loading:false,msg:'',sms:false,phone:null,verified:false,pmsg:'',num:'',code:''});
+let ma=maNew();
+const maApi=b=>api('/functions/v1/marcus-alarms',{method:'POST',body:JSON.stringify(b)},true);
+const maTake=r=>{ma.list=r.alarms||[];ma.devices=r.devices||0;ma.sms=!!r.sms;ma.phone=r.phone||null;ma.verified=!!r.verified};
+const maText=()=>ma.sms&&ma.phone&&ma.verified;
+const maName=s=>(LV.find(x=>x[0]===s)||[s,,s])[2];
+function maSetHtml(sym){
+  if(!user)return '';
+  const on=(ma.list||[]).includes(sym),dis=ma.busy?'disabled':'';
+  return `<div style="margin-top:8px">${on?`<div class="row" style="font-size:14px"><span class="win">🔔 Alarm is on for ${esc(maName(sym))}</span><button data-maoff="${esc(sym)}" ${dis}>Turn off</button></div>`:`<button class="p" data-maon="${esc(sym)}" ${dis}>${ma.busy?'Please wait…':'🔔 Alarm me when this trade is ready'}</button>`}
+    ${ma.msg?`<p role="status" style="font-size:13px;margin:6px 0 0">${esc(ma.msg)}</p>`:''}
+    <p class="muted" style="font-size:12px;margin:4px 0 0">Marcus checks every 5 minutes, even when this page is closed. He sends a notification and you place the trade yourself.</p></div>`;
+}
+function maListHtml(){
+  const l=ma.list||[];if(!user)return '';if(!l.length)return maPhoneHtml();
+  const dis=ma.busy?'disabled':'';
+  return `<div style="margin-top:8px"><b style="font-size:14px">🔔 Marcus alarms</b>${l.map(s=>`<div class="row" style="font-size:14px;margin-top:4px"><span>${esc(maName(s))}</span><button data-maoff="${esc(s)}" ${dis} aria-label="Turn off the alarm for ${esc(maName(s))}">Turn off</button></div>`).join('')}
+    ${pa.on?'':`<p class="muted" style="font-size:12px;margin:6px 0 4px">${ma.devices?'Alarms go to your other device, not this one.':maText()?'Alarms go to your phone number by text.':'No device gets these alarms yet.'}</p><button data-madev="1" ${dis}>Also send alarms to this device</button>`}${ma.msg&&!$('#maSet')?`<p role="status" style="font-size:13px;margin:6px 0 0">${esc(ma.msg)}</p>`:''}</div>${maPhoneHtml()}`;
+}
+// Phone number for text messages. Shown only when the server can send them.
+function maPhoneHtml(){
+  if(!ma.sms)return '';
+  const dis=ma.busy?'disabled':'',m=ma.pmsg?`<p role="status" style="font-size:13px;margin:6px 0 0">${esc(ma.pmsg)}</p>`:'';
+  const b=maText()?`<div class="row" style="font-size:14px"><span class="win">✓ Texts go to ${esc(ma.phone)}</span><button data-maph="off" ${dis}>Remove</button></div>`:
+    ma.phone?`<label>Enter the code we sent to ${esc(ma.phone)}<input id="ma_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${esc(ma.code)}"></label><div class="links"><button class="p" data-maph="code" ${dis}>Confirm code</button><button data-maph="off" ${dis}>Use another number</button></div>`:
+    `<label>Phone number, with country code<input id="ma_num" type="tel" autocomplete="tel" placeholder="+49 151 2345678" value="${esc(ma.num)}"></label><div class="links"><button class="p" data-maph="phone" ${dis}>Send me a code</button></div>`;
+  return `<div style="margin-top:8px"><b style="font-size:14px">📱 Text message alarms</b>${b}${m}<p class="muted" style="font-size:12px;margin:4px 0 0">You get a text when a trade with an alarm is ready. Up to 12 a day.</p></div>`;
+}
+// Kept while typing, because the page repaints when new prices arrive.
+document.addEventListener('input',e=>{if(e.target.id==='ma_num')ma.num=e.target.value;if(e.target.id==='ma_code')ma.code=e.target.value});
+async function maPhone(action){
+  if(ma.busy)return;const m=ma,b={action:action==='off'?'phone_off':action};
+  if(action==='phone')b.phone=m.num.trim();
+  if(action==='code')b.code=m.code.trim();
+  m.busy=true;m.pmsg='';maPaint();
+  try{const r=await maApi(b);if(ma===m){maTake(r);m.code='';if(action!=='phone')m.num='';if(action==='code')m.pmsg='Number confirmed.'}}
+  catch(x){m.pmsg=isNet(x)?'Cannot reach the server.':(x.message||'That did not work. Try again.')}
+  m.busy=false;maPaint();
+}
+function maPaint(){const a=$('#maSet'),b=$('#maBox');if(a)a.innerHTML=maSetHtml(anaSym());if(b)b.innerHTML=maListHtml()}
+async function maLoad(){
+  if(ma.list||ma.loading)return;const m=ma;m.loading=true;
+  try{const r=await maApi({action:'list'});if(ma===m)maTake(r)}catch(e){}
+  m.loading=false;maPaint();
+}
+// Turns on notifications for this device. The gold and pair alerts stay off unless the user turns them on.
+async function maEnable(){
+  if(pa.on)return true;
+  if(!paSupported()){ma.msg='This browser cannot show phone alerts. On Android use Chrome. On iPhone, open the site in Safari, choose Share → Add to Home Screen, then open it from the home screen.';return false}
+  const was=[pa.gold,pa.pairs];pa.gold=pa.pairs=false;
+  await paOn();
+  if(!pa.on){[pa.gold,pa.pairs]=was;ma.msg=pa.msg||'Could not turn on alerts.'}
+  return pa.on;
+}
+async function maSet(sym){
+  if(ma.busy)return;const m=ma;m.busy=true;m.msg='';maPaint();
+  // With no device yet, this one has to be turned on first or the alarm would reach nobody.
+  if(m.devices||maText()||await maEnable()){
+    try{const r=await maApi({action:'set',symbol:sym});if(ma===m){maTake(r);m.msg='Alarm set. It will come '+(pa.on?'to this device':ma.devices?'to your other device':'by text to '+ma.phone)+'.'}}
+    catch(x){m.msg=isNet(x)?'Cannot reach the server.':(x.message||'Could not set the alarm.')}
+  }
+  m.busy=false;maPaint();
+}
+async function maOff(sym){
+  if(ma.busy)return;const m=ma;m.busy=true;m.msg='';maPaint();
+  try{const r=await maApi({action:'off',symbol:sym});if(ma===m)maTake(r)}
+  catch(x){m.msg=isNet(x)?'Cannot reach the server.':(x.message||'Could not turn the alarm off.')}
+  m.busy=false;maPaint();
+}
+async function maDevice(){
+  if(ma.busy)return;const m=ma;m.busy=true;m.msg='';maPaint();
+  if(await maEnable()){try{const r=await maApi({action:'list'});if(ma===m)maTake(r)}catch(e){}}
+  m.busy=false;maPaint();
 }
 function anaPaint(toEnd){
   const b=$('#anaBox');
@@ -1898,7 +1975,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-uai],[data-ana],[data-anas],[data-anac],[data-anaq],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-uai],[data-ana],[data-anas],[data-anac],[data-anaq],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-maon],[data-maoff],[data-madev],[data-maph],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1921,6 +1998,10 @@ document.addEventListener('click',e=>{
   else if(D.gai){gaiFail=0;fetchGai();return}
   else if(D.uai){uaiFail=0;fetchUai();return}
   else if(D.ana!==undefined){runAna(!!D.fresh);return}
+  else if(D.maon){maSet(D.maon);return}
+  else if(D.maoff){maOff(D.maoff);return}
+  else if(D.madev){maDevice();return}
+  else if(D.maph){maPhone(D.maph);return}
   else if(D.anas){anaSave();return}
   else if(D.anac){anaAsk();return}
   else if(D.anaq!==undefined){anaAsk(ANAQ[+D.anaq]);return}
@@ -2671,7 +2752,7 @@ function openNewPw(){
 async function signOut(){fxd=null;fxErr='';fxAt=0;
   if(dirty)await push();
   try{await api('/auth/v1/logout',{method:'POST'},true)}catch(e){}
-  user=null;sync='';anaChats={};setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
+  user=null;sync='';anaChats={};ma=maNew();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
   load();render();
 }
 (function takeHash(){
