@@ -1422,7 +1422,7 @@ async function fetchUs30(){
   if(!user||ubBusy)return;ubBusy=true;
   try{const r=await api('/functions/v1/us30-bias',{method:'POST',body:'{}'},true);if(!r||!r.tf||!r.tf['4h']||!r.levels)throw new Error('US30 data is unavailable right now.');ub=r;ubErr='';ubAt=Date.now()}
   catch(x){ubErr=isNet(x)?'Cannot reach the server. Check your connection.':x.status===401?'Please sign in again.':(x.message||'US30 data is unavailable right now.');ubAt=Date.now()-5*60*1000}
-  ubBusy=false;if(tab==='ch')render();
+  ubBusy=false;if(tab==='ch')render();maybeUai();
 }
 function us30Card(){
   const head=`<div class="bar"><b>US30 bias terminal</b><button data-uref="1" aria-label="Refresh US30">↻</button></div>`;
@@ -1448,12 +1448,13 @@ function us30Card(){
     <div class="gr"><span class="muted">Support / resistance (4H)</span><b>${f(L.support)} / ${f(L.resistance)}</b></div>
     ${L.flip?`<div class="gr"><span class="muted">Idea is wrong if price ${ub.bias==='bullish'?'falls below':'rises above'}</span><b>${f(L.flip)}</b></div><div class="gr"><span class="muted">First target (1.5 × 4H range)</span><b>${f(L.target)}</b></div>`:'<div class="muted" style="font-size:13px;margin-top:6px">No clear direction. Waiting for the 4H chart to pick a side is a valid choice.</div>'}
     ${goldCandle(ub)}
+    ${uaiCard()}
     <div style="margin-top:auto"><div class="gl"><button data-ugo="1">Show US30 chart</button></div>
     <p class="muted" style="font-size:12px;margin:8px 0 0">${closed?'The US market is closed, so this reads the last prices. ':''}Updated ${ago<1?'just now':ago+' min ago'}${ub.stale?' (latest refresh failed)':''}. Rule-based reading of the 20/50/200 averages, RSI and momentum on the Dow and the VIX. Prices come from the Dow Jones index${ub.sources&&ub.sources.dow==='YM=F'?' futures':''}, so levels can differ a little from your broker's US30. This is a review aid, not financial advice.</p></div>`;
   }
   return `<div class="card gt" id="us30Card">${head}${body}</div>`;
 }
-function maybeGold(){if(user&&tab==='ch'&&!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
+function maybeGold(){if(user&&tab==='ch'){if(!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();else maybeUai()}if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
 // AI worker: Claude checks the gold bias against your conditions (gold-verifier Edge Function).
 // Runs by itself when the gold picture changes (bias, COT, trend, candle or price reaching a level) and at least every 2 hours
 // while the Charts tab is open and the market is open; Re-check runs it now.
@@ -1477,22 +1478,52 @@ function maybeGai(){
 }
 function gaiCard(){
   if(!user||!gb)return '';
-  const head=`<div class="bar" style="margin-top:10px;border-top:1px solid #1e2a45;padding-top:10px"><b>🧠 Adrian Vale · Gold strategist</b><button data-gai="1" ${gaiBusy?'disabled':''} aria-label="Re-check">${gaiBusy?'Checking…':'Re-check'}</button></div>`;
-  if(!gai)return head+`<p class="muted" style="font-size:13px;margin:4px 0 0">${gaiErr?esc(gaiErr):'Adrian is checking gold against your conditions…'}</p>`;
+  return adrianCard({r:gai,err:gaiErr,busy:gaiBusy,old:!!gai&&gai.sig!==gaiSig(gb),attr:'gai',role:'Gold strategist',name:'gold',cross:['dollar','Dollar (DXY)'],crossTxt:'the dollar'});
+}
+function uaiCard(){
+  if(!user||!ub)return '';
+  return adrianCard({r:uai,err:uaiErr,busy:uaiBusy,old:!!uai&&uai.sig!==uaiSig(ub),attr:'uai',role:'US30 strategist',name:'US30',cross:['vix','VIX fear index'],crossTxt:'the VIX'});
+}
+// Adrian's section, shared by the gold and US30 terminals. o.cross is the market checked against it (dollar or VIX).
+function adrianCard(o){
+  const r=o.r;
+  const head=`<div class="bar" style="margin-top:10px;border-top:1px solid #1e2a45;padding-top:10px"><b>🧠 Adrian Vale · ${o.role}</b><button data-${o.attr}="1" ${o.busy?'disabled':''} aria-label="Re-check">${o.busy?'Checking…':'Re-check'}</button></div>`;
+  if(!r)return head+`<p class="muted" style="font-size:13px;margin:4px 0 0">${o.err?esc(o.err):`Adrian is checking ${o.name} against your conditions…`}</p>`;
   const V={confirmed:['Confirmed','win'],developing:['Developing',''],not_confirmed:['Not confirmed','muted'],conflict:['Chart against the idea','loss'],no_idea:['No idea yet','muted']};
-  const [vl,vc]=V[gai.verdict]||[gai.verdict,''];
-  const C=[['cot','COT bias'],['structure','4H structure'],['dollar','Dollar (DXY)'],['level','Support / resistance'],['candle','Candle']];
-  const age=Math.max(0,Math.round((Date.now()-Date.parse(gai.checked_at))/60000)),ago=age<1?'just now':age<120?age+' min ago':Math.round(age/60)+' h ago';
-  const old=gai.sig&&gai.sig!==gaiSig(gb);
-  const rows=gai.action?C.map(([k,l])=>{const c=gai[k]||{};return `<div class="row" style="font-size:13px;align-items:flex-start"><span class="${c.ok?'win':'muted'}" style="white-space:nowrap">${c.ok?'✓':'·'} ${l}</span><span class="muted" style="text-align:right;max-width:68%">${esc(c.note||'')}</span></div>`}).join(''):'';
-  return head+`<div class="row" style="margin-top:4px"><b class="${gai.action==='Buy'?'win':gai.action==='Sell'?'loss':''}">${gai.action?esc(gai.action)+' gold':'Gold'}${gai.source==='chart'?' <small class="muted">(from the chart, COT is neutral)</small>':''}</b><b class="${vc}" style="font-size:13px">${esc(vl)}</b></div>
-  <p style="font-size:13px;margin:4px 0">${esc(gai.summary||'')}</p>${rows}
-  ${gai.watch_for&&gai.verdict!=='confirmed'?`<div style="font-size:13px;margin-top:4px"><span class="muted">Watch for:</span> ${esc(gai.watch_for)}</div>`:''}
-  ${gai.invalid_if?`<div style="font-size:13px"><span class="muted">Wrong if:</span> ${esc(gai.invalid_if)}</div>`:''}
-  ${gai.risk?`<div class="muted" style="font-size:12px">⚠ ${esc(gai.risk)}</div>`:''}
-  ${gai.rule_mismatch?'<div class="muted" style="font-size:12px">The AI read the chart differently from the terminal\'s rules here. Check the chart yourself.</div>':''}
-  ${gaiErr?`<p class="loss" style="font-size:12px;margin:4px 0 0">${esc(gaiErr)} Showing the last check.</p>`:''}
-  <p class="muted" style="font-size:12px;margin:6px 0 0">Checked ${ago} at price ${esc(String(gai.price??''))}${old?' · the chart has changed since, a new check runs shortly':''}. Adrian checks COT bias, 4H structure, the dollar, support or resistance and a confirming candle, the same rules as your alerts. A review aid, not financial advice.</p>`;
+  const [vl,vc]=V[r.verdict]||[r.verdict,''];
+  const C=[['cot','COT bias'],['structure','4H structure'],o.cross,['level','Support / resistance'],['candle','Candle']];
+  const age=Math.max(0,Math.round((Date.now()-Date.parse(r.checked_at))/60000)),ago=age<1?'just now':age<120?age+' min ago':Math.round(age/60)+' h ago';
+  const old=r.sig&&o.old;
+  const rows=r.action?C.map(([k,l])=>{const c=r[k]||{};return `<div class="row" style="font-size:13px;align-items:flex-start"><span class="${c.ok?'win':'muted'}" style="white-space:nowrap">${c.ok?'✓':'·'} ${l}</span><span class="muted" style="text-align:right;max-width:68%">${esc(c.note||'')}</span></div>`}).join(''):'';
+  return head+`<div class="row" style="margin-top:4px"><b class="${r.action==='Buy'?'win':r.action==='Sell'?'loss':''}">${r.action?esc(r.action)+' '+o.name:o.name[0].toUpperCase()+o.name.slice(1)}${r.source==='chart'?' <small class="muted">(from the chart, COT is neutral)</small>':''}</b><b class="${vc}" style="font-size:13px">${esc(vl)}</b></div>
+  <p style="font-size:13px;margin:4px 0">${esc(r.summary||'')}</p>${rows}
+  ${r.watch_for&&r.verdict!=='confirmed'?`<div style="font-size:13px;margin-top:4px"><span class="muted">Watch for:</span> ${esc(r.watch_for)}</div>`:''}
+  ${r.invalid_if?`<div style="font-size:13px"><span class="muted">Wrong if:</span> ${esc(r.invalid_if)}</div>`:''}
+  ${r.risk?`<div class="muted" style="font-size:12px">⚠ ${esc(r.risk)}</div>`:''}
+  ${r.rule_mismatch?'<div class="muted" style="font-size:12px">The AI read the chart differently from the terminal\'s rules here. Check the chart yourself.</div>':''}
+  ${o.err?`<p class="loss" style="font-size:12px;margin:4px 0 0">${esc(o.err)} Showing the last check.</p>`:''}
+  <p class="muted" style="font-size:12px;margin:6px 0 0">Checked ${ago} at price ${esc(String(r.price??''))}${old?' · the chart has changed since, a new check runs shortly':''}. Adrian checks COT bias, 4H structure, ${o.crossTxt}, support or resistance and a confirming candle, the same rules as your alerts. A review aid, not financial advice.</p>`;
+}
+// Adrian on US30 (us30-verifier Edge Function): same conditions as gold, with the VIX in place of the dollar.
+// Runs like the gold check. The Dow index only trades in US hours, so a changed picture is also checked once after the close.
+let uai=null,uaiErr='',uaiBusy=false,uaiFail=0;try{uai=JSON.parse(localStorage.getItem('tjuai')||'null')}catch(e){}
+function uaiSig(g){
+  if(!g||!g.tf)return '';const L=g.levels||{},a=L.atr4h||0,c=g.candles||{},vx=g.tf['4h'].vix;
+  const zone=!a?'':L.price<=L.support+0.6*a?'S':L.price>=L.resistance-0.6*a?'R':'M';
+  return [g.bias,g.cot&&g.cot.bias,g.tf['4h'].dow.trend,g.tf['1h'].dow.trend,vx&&vx.trend,c['4h']&&c['4h'].n+c['4h'].ago,c['1h']&&c['1h'].n,zone].join('|');
+}
+async function fetchUai(){
+  if(!user||uaiBusy||!ub)return;uaiBusy=true;uaiErr='';if(tab==='ch')render();
+  const sent=ub;
+  try{const r=await api('/functions/v1/us30-verifier',{method:'POST',body:JSON.stringify({us30:sent})},true);
+    if(!r||!r.verdict)throw new Error('Adrian (US30 strategist) is unavailable right now.');r.sig=uaiSig(sent);uai=r;try{localStorage.setItem('tjuai',JSON.stringify(r))}catch(e){}}
+  catch(x){uaiErr=isNet(x)?'Cannot reach Adrian (US30 strategist).':x.status===401?'Please sign in again.':(x.message||'Adrian (US30 strategist) is unavailable right now.');uaiFail=Date.now()}
+  uaiBusy=false;if(tab==='ch')render();
+}
+function maybeUai(){
+  if(!user||tab!=='ch'||uaiBusy||!ub||ub.stale||Date.now()-uaiFail<10*60*1000)return;
+  const closed=ub.lastBar&&Date.now()-Date.parse(ub.lastBar)>3*3600*1000,age=uai?Date.now()-Date.parse(uai.checked_at||0):1e12;
+  if(!uai||(uai.sig!==uaiSig(ub)&&age>15*60*1000)||(!closed&&age>2*3600*1000))fetchUai();
 }
 setInterval(()=>{if(!document.hidden)maybeGold()},60000);
 function spark(a,color){
@@ -1826,7 +1857,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-ana],[data-anas],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-uai],[data-ana],[data-anas],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -1847,6 +1878,7 @@ document.addEventListener('click',e=>{
   else if(D.utf){ubTf=D.utf;render()}
   else if(D.ugo){S.lv={...(S.lv||{}),cur:'US30',iv:'60',open:true};save();const c=$('#lv_cur'),i=$('#lv_iv');if(c)c.value='US30';if(i)i.value='60';const d=$('#lvd');if(d&&!d.open)d.open=true;else loadLive();if(typeof anaPaint==='function'){anaErr='';anaPaint()}(d||document.body).scrollIntoView({behavior:'smooth',block:'start'})}
   else if(D.gai){gaiFail=0;fetchGai();return}
+  else if(D.uai){uaiFail=0;fetchUai();return}
   else if(D.ana!==undefined){runAna(!!D.fresh);return}
   else if(D.anas){anaSave();return}
   else if(D.anago){const dl=$('#lvd');if(dl&&dl.open)dl.open=false;nDate=nToday();tab='notes';render();return}
