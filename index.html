@@ -553,6 +553,12 @@ label{font-size:12px;font-weight:600;letter-spacing:.02em}
 .chips button.on{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 92%,#fff),var(--acc));box-shadow:0 4px 14px var(--glow)}
 .links a{font-weight:600;font-size:14px}
 .note{border-radius:12px}
+.mnv{font-size:15px;line-height:1.55;max-width:72ch;margin:6px 0 10px}.mng{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px;margin:10px 0}
+.mng .mni{margin:0;display:flex;flex-direction:column;gap:8px}.mni p{margin:0;font-size:13.5px;line-height:1.5;color:var(--mute)}
+.mnm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;color:var(--mute)}.mns{color:var(--ink);letter-spacing:.04em}
+.mnt{font-size:16px;font-weight:650;line-height:1.35;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}.mnt:hover,.mnt:focus-visible{text-decoration:underline}
+.mnf{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}.mne{font-size:12px;font-weight:650;padding:3px 9px;border-radius:99px}
+#mnSel{width:auto;min-height:40px;padding:6px 10px}
 /* calendar */
 .grid{gap:5px}.dow{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
 .day{border-radius:12px;background:color-mix(in srgb,var(--bg) 55%,var(--card));transition:transform .1s,border-color .15s}.day:hover{border-color:var(--acc)}
@@ -616,7 +622,7 @@ button.big{border-radius:14px}
    <li><b>Loss limits</b><span>Set your daily and overall limits. See how much is left and get a warning before you breach.</span></li>
    <li><b>Position calculator</b><span>Lot size for gold, US30 and forex, and how many pips equal 1% of your capital.</span></li>
    <li><b>Growth graph</b><span>Your balance curve, best and worst day, and your biggest drawdown.</span></li>
-   <li><b>News and events</b><span>High-impact events for the major currencies, shown in your own timezone.</span></li>
+   <li><b>News and events</b><span>Daily BBC and CNN market catalysts, plus high-impact events for the major currencies in your own timezone.</span></li>
    <li><b>On every device</b><span>Sign in on your phone or computer and your journal is already there.</span></li>
   </ul></section>
  <section class="hsec"><h2>Start in three steps</h2>
@@ -668,7 +674,7 @@ function render(){gate();document.body.dataset.tab=tab;
   $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['notes','Notes'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k]}</svg><span>${l}</span></button>`).join('');
   const html=({cal:vCal,jr:vJr,notes:vNotes,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
-  paintAcct();maybeFx();maybeCot();maybeGold();if(tab==='ch')loadLive();
+  paintAcct();maybeFx();maybeCot();maybeGold();maybeNews();if(tab==='ch')loadLive();
 }
 const pc=(n,d=1)=>(n>=0?'+':'−')+Math.abs(n).toFixed(d)+'%';
 function stats(list){const w=list.filter(t=>t.pnl>0).length,l=list.filter(t=>t.pnl<0).length,n=list.length,p=sum(list);
@@ -1922,10 +1928,48 @@ document.addEventListener('change',e=>{
   if(!ev.man){const a=autoRes(ev);if(a)ev.res=a}
   save();render();
 });
+// Market catalysts: once a day at 06:00 Germany time the market-news Edge Function picks them from BBC and CNN headlines.
+// This page only reads the saved news, so opening it never starts a check.
+let mn=null,mnDay='',mnErr='',mnBusy=false,mnAt=0,mnF='all';
+const MNC={war:['🌍','War and geopolitics'],gold:['🥇','Gold'],us30:['🏛️','US30 stocks'],forex:['💱','Forex and economy']};
+const mnDate=d=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'}).format(Date.parse(d+'T12:00:00Z'));
+const mnToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());
+const mnTime=t=>new Intl.DateTimeFormat('en-GB',{timeZone:S.tz,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(Date.parse(t));
+async function fetchNews(){
+  if(!user||mnBusy)return;mnBusy=true;
+  try{const r=await api('/rest/v1/market_news?select=news_date,status,updated_at,data&order=news_date.desc&limit=7',{},true);mn=Array.isArray(r)?r:[];mnErr=''}
+  catch(x){mnErr=isNet(x)?'Cannot reach the news. Check your connection.':x.status===401?'Please sign in again.':'The news is unavailable right now.'}
+  mnBusy=false;mnAt=Date.now();mnPaint();
+}
+function maybeNews(){if(user&&tab==='nw'&&!mnBusy&&Date.now()-mnAt>5*60*1000)fetchNews()}
+setInterval(()=>{if(!document.hidden)maybeNews()},60000);
+function mnPaint(){const b=$('#mnBox');if(b)b.innerHTML=mnHtml()}
+function mnItem(n){
+  const ef=n.effects.map(e=>`<span class="mne ${e.direction==='up'?'dup':e.direction==='down'?'ddn':'dfl'}">${esc(LBL[e.asset]||e.asset)} ${e.direction==='up'?'▲ up':e.direction==='down'?'▼ down':'● unclear'}</span>`).join('');
+  return `<article class="card mni"><div class="mnm"><b class="mns">${esc(n.source)}</b><span>${(MNC[n.category]||['',''])[1]}</span><span>${mnTime(n.published_at)}</span>${n.impact==='high'?'<span class="tag hi">High impact</span>':''}</div>
+  <a class="mnt" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a><p>${esc(n.why)}</p><div class="mnf">${ef}</div></article>`;
+}
+function mnHtml(){
+  const head=x=>`<div class="bar"><h2>Market catalysts</h2>${x||''}</div>`;
+  if(!mn)return head()+(mnErr?`<div class="card" role="alert"><p style="margin:0 0 8px">${esc(mnErr)}</p><button data-mnr="1">Try again</button></div>`:'<div class="card muted" role="status">Loading the news…</div>');
+  const done=mn.filter(x=>x.data&&Array.isArray(x.data.items)),today=mnToday(),t=mn.find(x=>x.news_date===today);
+  const stuck=t&&t.status==='running'&&Date.now()-Date.parse(t.updated_at)>10*60*1000;
+  const note=mnErr?esc(mnErr)+' Showing the last loaded news.':t&&t.data?'':t&&t.status==='running'&&!stuck?'Today’s news is being picked now. It appears here in a few minutes.':t?'Today’s news check did not finish, so there is no new list for today.':'Today’s news arrives at 06:00 Germany time.';
+  if(!done.length)return head()+`<div class="note" role="status">${note||'No news yet.'} It covers war, gold, US30 stocks and forex, from BBC and CNN.</div>`;
+  const r=done.find(x=>x.news_date===mnDay)||done[0],d=r.data,n=k=>d.items.filter(i=>i.category===k).length,l=d.items.filter(i=>mnF==='all'||i.category===mnF),miss=d.missing||[];
+  return head(done.length>1?`<select id="mnSel" aria-label="Choose a day">${done.map(x=>`<option value="${esc(x.news_date)}" ${x===r?'selected':''}>${x.news_date===today?'Today':mnDate(x.news_date)}</option>`).join('')}</select>`:`<span class="muted">${r.news_date===today?'Today':mnDate(r.news_date)}</span>`)+
+  `${note?`<div class="note" role="status">${note}</div>`:''}${d.summary?`<p class="mnv">${esc(d.summary)}</p>`:''}
+  ${d.items.length?`<div class="chips">${[['all','All '+d.items.length],...Object.keys(MNC).map(k=>[k,MNC[k].join(' ')+' '+n(k)])].map(([k,t])=>`<button class="${mnF===k?'on':''}" aria-pressed="${mnF===k}" data-mnf="${k}">${t}</button>`).join('')}</div>`:''}
+  <div class="mng">${l.map(mnItem).join('')}</div>${l.length?'':`<p class="muted">${d.items.length?'Nothing in this group that day.':'No BBC or CNN story looked like a market catalyst that day.'}</p>`}
+  ${miss.length?`<p class="muted" style="font-size:12.5px">${esc(miss.join(' and '))} could not be reached that day.</p>`:''}
+  <p class="muted" style="font-size:12.5px;line-height:1.5">Headlines from BBC and CNN, checked ${mnTime(d.checked_at)} ${tzName()}. New list every day at 06:00 Germany time. AI picks the stories and the likely direction from the headlines only, so read the article and check your chart. Not financial advice.</p>`;
+}
+document.addEventListener('click',e=>{const f=e.target.closest('[data-mnf]');if(f){mnF=f.dataset.mnf;mnPaint();const b=$(`[data-mnf="${mnF}"]`);if(b)b.focus({preventScroll:true})}else if(e.target.closest('[data-mnr]')){mnErr='';mnPaint();fetchNews()}});
+document.addEventListener('change',e=>{if(e.target.id==='mnSel'){mnDay=e.target.value;mnPaint();const s=$('#mnSel');if(s)s.focus({preventScroll:true})}});
 function vNwEv(){
   const list=evs().filter(e=>fc.has(e.cur)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const up=list.filter(e=>e.date>=iso(new Date()));
-  return `<div class="bar"><h2>High-impact news</h2><button class="p" data-adde="1">Add event</button></div>
+  return `<div id="mnBox">${mnHtml()}</div><div class="bar"><h2>High-impact news</h2><button class="p" data-adde="1">Add event</button></div>
   <div class="chips">${MAJ.map(c=>`<button class="${fc.has(c)?'on':''}" data-c="${c}">${c}</button>`).join('')}</div>
   <label style="margin-top:0">Show times in<select id="tzSel">${tzOpts(S.tz)}</select></label><div class="links"><a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">Forex Factory</a><a href="https://www.tradingview.com/economic-calendar/" target="_blank" rel="noopener">TradingView calendar</a><button data-nfp="1">Add this month's NFP</button></div>
   <div class="note">This page can't pull live data from Forex Factory. Copy the red-folder events you trade around into this list. They appear as red dots on your calendar.</div>
@@ -2749,7 +2793,7 @@ function openNewPw(){
     $('#dlg').close();status('Password updated');
   };
 }
-async function signOut(){fxd=null;fxErr='';fxAt=0;
+async function signOut(){mn=null;mnDay='';mnErr='';mnAt=0;fxd=null;fxErr='';fxAt=0;
   if(dirty)await push();
   try{await api('/auth/v1/logout',{method:'POST'},true)}catch(e){}
   user=null;sync='';anaChats={};ma=maNew();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
