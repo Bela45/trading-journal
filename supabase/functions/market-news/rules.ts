@@ -6,22 +6,29 @@ const google = (words: string) =>
 export const FEEDS = [
   { source: "BBC", url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
   { source: "BBC", url: "https://feeds.bbci.co.uk/news/business/rss.xml" },
-  { source: "BBC", url: "https://feeds.bbci.co.uk/news/technology/rss.xml" },
-  { source: "CNN", url: google("war OR military OR ceasefire OR missile OR sanctions OR oil") },
-  { source: "CNN", url: google('gold OR dollar OR inflation OR "Federal Reserve" OR "interest rates" OR tariffs OR economy') },
-  { source: "CNN", url: google('Dow OR stocks OR earnings OR "Wall Street" OR shares') },
+  { source: "CNN", url: google("war OR military OR ceasefire OR missile OR troops OR sanctions OR oil") },
+  { source: "CNN", url: google('dollar OR inflation OR "Federal Reserve" OR "central bank" OR "interest rates" OR tariffs OR economy OR jobs') },
 ];
 export type Source = "BBC" | "CNN";
-export const CATEGORIES = ["war", "gold", "us30", "forex"];
+export const CATEGORIES = ["war", "forex"];
 export const ASSETS = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "XAUUSD", "US30"];
-export const MAX_ITEMS = 12;
-const MAX_AGE = 30 * 3600 * 1000;
-const PER_SOURCE = 60;
+export const MAX_PICKS = 12; // per check
+export const MAX_ITEMS = 40; // per day
+const MAX_AGE = 24 * 3600 * 1000;
+const PER_SOURCE = 40;
 
-// The 30 Dow members, checked December 2026 (Alphabet replaced Verizon on June 29, 2026).
-export const DOW = "Goldman Sachs, Caterpillar, Amgen, Microsoft, Visa, Travelers, UnitedHealth, Apple, Sherwin-Williams, Home Depot, JPMorgan Chase, " +
-  "American Express, Alphabet (Google), IBM, McDonald's, Amazon, Johnson & Johnson, Honeywell, Chevron, 3M, Procter & Gamble, Boeing, Salesforce, " +
-  "Nvidia, Merck, Cisco, Disney, Walmart, Coca-Cola, Nike";
+// A cheap first filter, so headlines that are clearly about something else never cost a Claude call. It is wide on purpose.
+const TOPIC = new RegExp("\\b(" + [
+  "wars?|warfare|militar\\w*|army|navy|troops?|soldiers?|missiles?|drones?|strikes?|airstrikes?|attack\\w*|bomb\\w*|invasion|invade\\w*|ceasefire|truce|peace|nuclear|nato|hostages?|blockade|sanction\\w*|coup|houthis?|hamas|hezbollah",
+  "iran\\w*|israel\\w*|gaza|ukrain\\w*|russia\\w*|putin|kremlin|zelensky\\w*|taiwan\\w*|china|chinese|north korea\\w*|syria\\w*|lebanon|yemen|venezuela\\w*|hormuz|red sea|oil|opec|crude|gas prices?|energy",
+  "forex|currenc\\w*|dollar|euro|eurozone|pound|sterling|yen|franc|gold|bullion|treasur\\w*|bonds?|yields?|gilts?",
+  "central banks?|federal reserve|fed|ecb|bank of (england|japan|canada)|boj|boe|rba|rbnz|snb|interest rates?|rate (cuts?|hikes?|rises?)|inflation|cpi|deflation|recession|gdp|econom\\w*|jobs?|unemployment|payrolls?|wages?|retail sales|tariffs?|trade (deal|war|talks)|exports?|imports?|budget|debt|deficit|shutdown|chancellor|election\\w*",
+].join("|") + ")\\b", "i");
+export const onTopic = (s: { title: string; summary: string }) => TOPIC.test(s.title + " " + s.summary);
+
+// Remembers a story by its headline, because Google's links to the same story can change.
+export const storyKey = (s: { source: string; title: string }) =>
+  (s.source + s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")).slice(0, 80);
 
 export const berlinDate = (ms: number) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
@@ -72,14 +79,14 @@ export function parseFeed(xml: string, source: Source): Omit<Story, "id">[] {
   return out;
 }
 
-// Newest first, no old or repeated stories, and a limit per source so one cannot crowd out the other.
-export function shortlist(stories: Omit<Story, "id">[], now: number): Story[] {
-  const seen = new Set<string>(), count: Record<string, number> = {};
+// Newest first and on topic, no old, repeated or already checked stories, and a limit per source so one cannot crowd out the other.
+export function shortlist(stories: Omit<Story, "id">[], now: number, known: string[] = []): Story[] {
+  const seen = new Set<string>(known), count: Record<string, number> = {};
   return stories
-    .filter((s) => { const t = Date.parse(s.published_at); return t <= now + 3600 * 1000 && now - t <= MAX_AGE; })
+    .filter((s) => { if (!onTopic(s)) return false; const t = Date.parse(s.published_at); return t <= now + 3600 * 1000 && now - t <= MAX_AGE; })
     .sort((a, b) => b.published_at.localeCompare(a.published_at))
     .filter((s) => {
-      const k = s.source + s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+      const k = storyKey(s);
       if (seen.has(k) || seen.has(s.link) || (count[s.source] || 0) >= PER_SOURCE) return false;
       seen.add(k); seen.add(s.link); count[s.source] = (count[s.source] || 0) + 1;
       return true;
@@ -88,11 +95,11 @@ export function shortlist(stories: Omit<Story, "id">[], now: number): Story[] {
 }
 
 // Joins the agent's picks to the real stories. Headline, link and time always come from the feed, never from the agent.
-export function buildNews(stories: Story[], answer: any) {
+export function buildNews(stories: Story[], answer: any, now: number) {
   const byId = new Map(stories.map((s) => [s.id, s])), used = new Set<number>(), items = [];
   for (const p of answer?.items || []) {
     const s = byId.get(p?.id);
-    if (!s || used.has(s.id) || !CATEGORIES.includes(p.category) || items.length >= MAX_ITEMS) continue;
+    if (!s || used.has(s.id) || !CATEGORIES.includes(p.category) || items.length >= MAX_PICKS) continue;
     const named = new Set<string>();
     const effects = (Array.isArray(p.effects) ? p.effects : [])
       .filter((e: any) => ASSETS.includes(e?.asset) && ["up", "down", "unclear"].includes(e?.direction) && !named.has(e.asset) && named.add(e.asset))
@@ -101,9 +108,8 @@ export function buildNews(stories: Story[], answer: any) {
     used.add(s.id);
     items.push({
       source: s.source, title: s.title, link: s.link, published_at: s.published_at, category: p.category,
-      impact: p.impact === "high" ? "high" : "medium", effects, why: String(p.why || "").slice(0, 300),
+      impact: p.impact === "high" ? "high" : "medium", effects, why: String(p.why || "").slice(0, 300), added_at: new Date(now).toISOString(),
     });
   }
-  items.sort((a, b) => Number(b.impact === "high") - Number(a.impact === "high"));
-  return { summary: String(answer?.summary || "").slice(0, 700), items };
+  return items;
 }
