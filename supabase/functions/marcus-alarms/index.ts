@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Marcus alarms: the user asks for an alarm on a market. Every 5 minutes this scans those markets with the
-// chart-analyst rules (no Claude call, so no API cost) and sends a phone notification when the trade is ready.
+// chart-analyst rules (no Claude call, so no API cost) and rings when the trade is ready: in the bell on the site, and on the phone.
 // It never places a trade. Phones are registered by gold-alerts in push_subs, and both functions share them.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
@@ -16,13 +16,14 @@ const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, header
 const SITE = "https://trading-journal-rust-seven.vercel.app";
 const MAX_ALARMS = 10;
 
-async function push(admin, sub, payload) {
+async function push(admin, sub, payload, retry = true) {
   try {
-    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({ ...payload, url: SITE }), { TTL: 900, urgency: "high" });
+    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({ ...payload, url: SITE + "/#bell" }), { TTL: 900, urgency: "high" });
     return true;
   } catch (e) {
-    if (e?.statusCode === 404 || e?.statusCode === 410) await admin.from("push_subs").delete().eq("id", sub.id);
-    else console.error("push failed:", e?.statusCode, String(e?.message || e).slice(0, 150));
+    if (e?.statusCode === 404 || e?.statusCode === 410) { await admin.from("push_subs").delete().eq("id", sub.id); return false; }
+    if (retry) return await push(admin, sub, payload, false);
+    console.error("push failed:", e?.statusCode, String(e?.message || e).slice(0, 150));
     return false;
   }
 }
@@ -63,26 +64,30 @@ async function run(admin, token) {
     const { data: ph } = await admin.from("marcus_phones").select("user_id,phone").eq("verified", true).not("phone", "is", null);
     for (const x of ph || []) phones[x.user_id] = x.phone;
   }
-  const live = alarms.filter((a) => phones[a.user_id] || subs.some((s) => s.user_id === a.user_id));
-  const symbols = [...new Set(live.map((a) => a.symbol))], scans = {}, out = { alarms: alarms.length, scanned: 0, failed: [], sent: 0 };
+  const symbols = [...new Set(alarms.map((a) => a.symbol))], scans = {}, out = { alarms: alarms.length, scanned: 0, failed: [], rung: 0, phones: 0 };
   for (let i = 0; i < symbols.length; i += 5) {
     await Promise.all(symbols.slice(i, i + 5).map(async (s) => {
       try { scans[s] = await scan(s, token); out.scanned++; } catch (e) { console.error("scan failed:", String(e?.message || e).slice(0, 120)); out.failed.push(s); }
     }));
   }
-  for (const a of live) {
+  for (const a of alarms) {
     const { alarm, next } = decide(scans[a.symbol], a.state || {}, Date.now());
     if (!alarm) continue;
+    // Saved first, so a problem later on can never make the same alarm ring every 5 minutes.
+    const { error: ue } = await admin.from("marcus_alarms").update({ state: next, last_sent: new Date().toISOString() }).eq("user_id", a.user_id).eq("symbol", a.symbol);
+    if (ue) { console.error("state:", ue.message); continue; }
+    // The bell on the site keeps the same words that go to the phone.
+    const { error: be } = await admin.from("marcus_alerts").insert({ user_id: a.user_id, symbol: a.symbol, kind: alarm.kind, title: alarm.title, body: alarm.body });
+    if (be) console.error("bell:", be.message);
+    out.rung++;
     const res = await Promise.all(subs.filter((s) => s.user_id === a.user_id).map((s) =>
       push(admin, s, { title: alarm.title, body: alarm.body, tag: "marcus-" + a.symbol, alarm: alarm.kind !== "level" })));
     // Texts cost money, so they are only for a trade that is ready, not for the heads-up.
     const phone = phones[a.user_id];
     if (phone && alarm.kind !== "level" && await take(admin, a.user_id, "alarm")) res.push(await sendSms(phone, smsText(alarm.title, alarm.body)));
-    // Saved only when a phone got it, so a failed send is tried again on the next run.
-    if (!res.some(Boolean)) continue;
-    out.sent++;
-    await admin.from("marcus_alarms").update({ state: next, last_sent: new Date().toISOString() }).eq("user_id", a.user_id).eq("symbol", a.symbol);
+    out.phones += res.filter(Boolean).length;
   }
+  await admin.from("marcus_alerts").delete().lt("created_at", new Date(Date.now() - 30 * 86400000).toISOString());
   return out;
 }
 
@@ -118,6 +123,9 @@ Deno.serve(async (req) => {
       const { error } = await admin.from("marcus_alarms").upsert({ user_id: uid, symbol, state: {} }, { onConflict: "user_id,symbol" });
       if (error) return json({ error: "Could not set the alarm." }, 500);
     }
+  } else if (body.action === "read") {
+    if (!Number.isSafeInteger(body.upto)) return json({ error: "Bad request." }, 400);
+    await admin.from("marcus_alerts").update({ read: true }).eq("user_id", uid).eq("read", false).lte("id", body.upto);
   } else if (body.action === "phone") {
     const err = await sendCode(admin, uid, body.phone);
     if (err) return json({ error: err }, 400);
@@ -133,6 +141,7 @@ Deno.serve(async (req) => {
   const { data: rows, error } = await admin.from("marcus_alarms").select("symbol").eq("user_id", uid).order("created_at");
   if (error) return json({ error: "Could not load your alarms." }, 500);
   const { count: devices } = await admin.from("push_subs").select("id", { count: "exact", head: true }).eq("user_id", uid);
+  const { data: alerts } = await admin.from("marcus_alerts").select("id,symbol,kind,title,body,read,created_at").eq("user_id", uid).order("id", { ascending: false }).limit(30);
   const { data: ph } = await admin.from("marcus_phones").select("phone,verified").eq("user_id", uid).maybeSingle();
-  return json({ alarms: rows.map((r) => r.symbol), devices: devices || 0, sms: smsReady(), phone: maskPhone(ph?.phone), verified: !!ph?.verified });
+  return json({ alarms: rows.map((r) => r.symbol), devices: devices || 0, alerts: alerts || [], sms: smsReady(), phone: maskPhone(ph?.phone), verified: !!ph?.verified });
 });

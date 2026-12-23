@@ -612,6 +612,10 @@ body[data-tab=rep] #view>h2{font-size:18px;margin:22px 2px 10px}
 .rpr .rpb{margin:0;height:7px}.rpr .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.rpr .why{font-size:13px;color:var(--mute);line-height:1.45}
 .rpr.h{font-size:11.5px;color:var(--mute);font-weight:600;padding:8px 0}
 @media(max-width:640px){.rpk{grid-template-columns:repeat(2,minmax(0,1fr))}.rpr{grid-template-columns:66px 88px minmax(0,1fr) 40px;gap:6px 10px}.rpr .why{grid-column:1/-1}.rpr.h .why{display:none}}
+/* alarm bell */
+#bellb{position:relative;padding:4px 9px!important}#belln{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--loss);color:#fff;font-size:11px;line-height:18px;text-align:center}#belln[hidden]{display:none}
+.bli{border-top:1px solid var(--line);padding:10px 0}.bli.new{border-left:3px solid var(--acc);padding-left:10px}.bli p{margin:3px 0 0;font-size:14px;line-height:1.5}
+.phr{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px}@media(max-width:420px){#hst{display:none!important}}
 /* scrollbars */
 *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 /* brand mark on the start page */
@@ -653,11 +657,12 @@ button.big{border-radius:14px}
  <footer class="hf">Estimates only, not financial advice. Trading involves risk.</footer>
 </div>
 <main>
-<div class="bar"><h1>Trading Journal</h1><span class="acc"><span id="acct"></span><button id="theme" aria-label="Toggle theme">Theme</button></span></div>
+<div class="bar"><h1>Trading Journal</h1><span class="acc"><button id="bellb" type="button" hidden aria-label="Marcus alarms">🔔<b id="belln" hidden></b></button><span id="acct"></span><button id="theme" aria-label="Toggle theme">Theme</button></span></div>
 <div id="view"></div></main>
 <nav id="nav"></nav>
 <dialog id="dlg"></dialog>
 <dialog id="dlg2"></dialog>
+<dialog id="bell" aria-labelledby="bellh"><div class="bar"><b id="bellh" style="font-size:18px">🔔 Marcus alarms</b><button type="button" data-bellx="1">Close</button></div><div id="bell_l" aria-live="polite"></div><div id="bell_p"></div></dialog>
 <script>
 const NAVI={"rep": "<path d=\"M6 3.5h8.5L19 8v12.5H6z\"/><path d=\"M14 3.5V8.5h5M9.5 17v-3M12.5 17v-6M15.5 17v-4\"/>", "cal": "<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"3\"/><path d=\"M8 3v4M16 3v4M3.5 10h17\"/>", "jr": "<path d=\"M6 3.5h10a2 2 0 0 1 2 2v15l-3-2-3 2-3-2-3 2v-15a2 2 0 0 1 2-2z\"/><path d=\"M9 9h6M9 13h4\"/>", "notes": "<path d=\"M5 4h14v12l-4 4H5z\"/><path d=\"M15 20v-4h4M8.5 9h7M8.5 13h4\"/>", "ch": "<path d=\"M4 20V4M4 20h16\"/><path d=\"M8 16l3.5-4.5 3 2.5L19 8\"/>", "nw": "<path d=\"M5 5h11a2 2 0 0 1 2 2v12H7a2 2 0 0 1-2-2z\"/><path d=\"M18 9h1.5A1.5 1.5 0 0 1 21 10.5V18a1 1 0 0 1-1 1h-2M8.5 9h6M8.5 13h6M8.5 16h3\"/>", "cap": "<rect x=\"3\" y=\"6.5\" width=\"18\" height=\"12\" rx=\"3\"/><path d=\"M3 10.5h18M16.5 14.5h1.5\"/>", "calc": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"3\"/><path d=\"M8.5 7.5h7M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01\"/>", "grow": "<path d=\"M3.5 17l5.5-5.5 4 4L20.5 7\"/><path d=\"M15 7h5.5v5.5\"/>", "cot": "<rect x=\"4\" y=\"11\" width=\"4\" height=\"9\" rx=\"1\"/><rect x=\"10\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/><rect x=\"16\" y=\"8\" width=\"4\" height=\"12\" rx=\"1\"/>"};
 const MAJ=['USD','EUR','GBP','JPY','AUD','CAD','CHF','NZD'];
@@ -696,7 +701,7 @@ function render(){gate();document.body.dataset.tab=tab;
   $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['notes','Notes'],['ch','Charts'],['rep','Agent Report'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k]}</svg><span>${l}</span></button>`).join('');
   const html=({cal:vCal,jr:vJr,notes:vNotes,ch:vCh,rep:vRep,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
-  paintAcct();maybeFx();maybeCot();maybeGold();maybeRep();maybeNews();if(tab==='ch')loadLive();
+  paintAcct();maybeFx();maybeCot();maybeGold();maybeRep();maybeNews();maLoad();bellPaint(true);if(tab==='ch')loadLive();
 }
 const pc=(n,d=1)=>(n>=0?'+':'−')+Math.abs(n).toFixed(d)+'%';
 function stats(list){const w=list.filter(t=>t.pnl>0).length,l=list.filter(t=>t.pnl<0).length,n=list.length,p=sum(list);
@@ -1483,7 +1488,7 @@ function us30Card(){
   }
   return `<div class="card gt" id="us30Card">${head}${body}</div>`;
 }
-function maybeGold(){if(user&&tab==='ch')maLoad();if(user&&tab==='ch'){if(!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();else maybeUai()}if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
+function maybeGold(){if(user&&tab==='ch'){if(!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();else maybeUai()}if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
 // AI worker: Claude checks the gold bias against your conditions (gold-verifier Edge Function).
 // Runs by itself when the gold picture changes (bias, COT, trend, candle or price reaching a level) and at least every 2 hours
 // while the Charts tab is open and the market is open; Re-check runs it now.
@@ -1804,10 +1809,10 @@ function anaHtml(sym){
    <p class="muted" style="font-size:12px;margin:8px 0 0">Scanned ${ago}. Levels come from swing highs and lows on the daily and 4H charts, so they can differ a little from your broker's prices${r.source&&r.source!==r.symbol+'=X'?' (prices from '+esc(r.source)+')':''}. This is a review aid, not financial advice. Always use your own stop loss.</p></div>`;
 }
 // Marcus alarms: a phone notification when the trade he planned is ready (marcus-alarms Edge Function checks every 5 minutes).
-const maNew=()=>({list:null,devices:0,busy:false,loading:false,msg:'',sms:false,phone:null,verified:false,pmsg:'',num:'',code:''});
+const maNew=()=>({list:null,devices:0,busy:false,loading:null,msg:'',sms:false,phone:null,verified:false,pmsg:'',num:'',code:'',cc:null,alerts:[],unread:0,at:0,fresh:0});
 let ma=maNew();
 const maApi=b=>api('/functions/v1/marcus-alarms',{method:'POST',body:JSON.stringify(b)},true);
-const maTake=r=>{ma.list=r.alarms||[];ma.devices=r.devices||0;ma.sms=!!r.sms;ma.phone=r.phone||null;ma.verified=!!r.verified};
+const maTake=r=>{ma.list=r.alarms||[];ma.devices=r.devices||0;ma.sms=!!r.sms;ma.phone=r.phone||null;ma.verified=!!r.verified;ma.alerts=r.alerts||[];ma.unread=ma.alerts.filter(a=>!a.read).length};
 const maText=()=>ma.sms&&ma.phone&&ma.verified;
 const maName=s=>(LV.find(x=>x[0]===s)||[s,,s])[2];
 function maSetHtml(sym){
@@ -1815,13 +1820,34 @@ function maSetHtml(sym){
   const on=(ma.list||[]).includes(sym),dis=ma.busy?'disabled':'';
   return `<div style="margin-top:8px">${on?`<div class="row" style="font-size:14px"><span class="win">🔔 Alarm is on for ${esc(maName(sym))}</span><button data-maoff="${esc(sym)}" ${dis}>Turn off</button></div>`:`<button class="p" data-maon="${esc(sym)}" ${dis}>${ma.busy?'Please wait…':'🔔 Alarm me when this trade is ready'}</button>`}
     ${ma.msg?`<p role="status" style="font-size:13px;margin:6px 0 0">${esc(ma.msg)}</p>`:''}
-    <p class="muted" style="font-size:12px;margin:4px 0 0">Marcus checks every 5 minutes, even when this page is closed. He sends a notification and you place the trade yourself.</p></div>`;
+    <p class="muted" style="font-size:12px;margin:4px 0 0">Marcus checks every 5 minutes, even when this page is closed. Every alarm is also kept under the 🔔 bell at the top. You place the trade yourself.</p></div>`;
 }
 function maListHtml(){
-  const l=ma.list||[];if(!user)return '';if(!l.length)return maPhoneHtml();
+  const l=ma.list||[];if(!user||!l.length)return '';
   const dis=ma.busy?'disabled':'';
   return `<div style="margin-top:8px"><b style="font-size:14px">🔔 Marcus alarms</b>${l.map(s=>`<div class="row" style="font-size:14px;margin-top:4px"><span>${esc(maName(s))}</span><button data-maoff="${esc(s)}" ${dis} aria-label="Turn off the alarm for ${esc(maName(s))}">Turn off</button></div>`).join('')}
-    ${pa.on?'':`<p class="muted" style="font-size:12px;margin:6px 0 4px">${ma.devices?'Alarms go to your other device, not this one.':maText()?'Alarms go to your phone number by text.':'No device gets these alarms yet.'}</p><button data-madev="1" ${dis}>Also send alarms to this device</button>`}${ma.msg&&!$('#maSet')?`<p role="status" style="font-size:13px;margin:6px 0 0">${esc(ma.msg)}</p>`:''}</div>${maPhoneHtml()}`;
+    ${pa.on?'':`<p class="muted" style="font-size:12px;margin:6px 0 4px">${ma.devices?'Alarms go to your other device, not this one.':maText()?'Alarms go to your phone number by text.':'These alarms only show under the 🔔 bell.'}</p><button data-madev="1" ${dis}>Also send alarms to this device</button>`}${ma.msg&&!$('#maSet')?`<p role="status" style="font-size:13px;margin:6px 0 0">${esc(ma.msg)}</p>`:''}</div>`;
+}
+// Country calling codes, for the phone number field.
+const DIAL='AF93 AL355 DZ213 AS1684 AD376 AO244 AI1264 AG1268 AR54 AM374 AW297 AU61 AT43 AZ994 BS1242 BH973 BD880 BB1246 BY375 BE32 BZ501 BJ229 BM1441 BT975 BO591 BA387 BW267 BR55 IO246 VG1284 BN673 BG359 BF226 BI257 KH855 CM237 CA1 CV238 KY1345 CF236 TD235 CL56 CN86 CO57 KM269 CG242 CD243 CK682 CR506 CI225 HR385 CU53 CW599 CY357 CZ420 DK45 DJ253 DM1767 DO1 EC593 EG20 SV503 GQ240 ER291 EE372 SZ268 ET251 FK500 FO298 FJ679 FI358 FR33 GF594 PF689 GA241 GM220 GE995 DE49 GH233 GI350 GR30 GL299 GD1473 GP590 GU1671 GT502 GG44 GN224 GW245 GY592 HT509 HN504 HK852 HU36 IS354 IN91 ID62 IR98 IQ964 IE353 IM44 IL972 IT39 JM1 JP81 JE44 JO962 KZ7 KE254 KI686 XK383 KW965 KG996 LA856 LV371 LB961 LS266 LR231 LY218 LI423 LT370 LU352 MO853 MG261 MW265 MY60 MV960 ML223 MT356 MH692 MQ596 MR222 MU230 YT262 MX52 FM691 MD373 MC377 MN976 ME382 MS1664 MA212 MZ258 MM95 NA264 NR674 NP977 NL31 NC687 NZ64 NI505 NE227 NG234 NU683 KP850 MK389 MP1670 NO47 OM968 PK92 PW680 PS970 PA507 PG675 PY595 PE51 PH63 PL48 PT351 PR1 QA974 RE262 RO40 RU7 RW250 WS685 SM378 ST239 SA966 SN221 RS381 SC248 SL232 SG65 SX1721 SK421 SI386 SB677 SO252 ZA27 KR82 SS211 ES34 LK94 KN1869 LC1758 VC1784 SD249 SR597 SE46 CH41 SY963 TW886 TJ992 TZ255 TH66 TL670 TG228 TO676 TT1868 TN216 TR90 TM993 TC1649 TV688 UG256 UA380 AE971 GB44 US1 UY598 UZ998 VU678 VA39 VE58 VN84 VI1340 WF681 YE967 ZM260 ZW263'.split(' ').map(x=>[x.slice(0,2),x.slice(2)]);
+let dialN=null;
+function dialList(){
+  if(dialN)return dialN;
+  let n=null;try{n=new Intl.DisplayNames(['en'],{type:'region'})}catch(e){}
+  return dialN=DIAL.map(([c,d])=>[c,d,(n&&n.of(c))||c]).sort((a,b)=>a[2].localeCompare(b[2]));
+}
+function maCc(){
+  if(ma.cc===null){let r='';try{r=new Intl.Locale(navigator.language).region||''}catch(e){}ma.cc=DIAL.some(x=>x[0]===r)?r:''}
+  return ma.cc;
+}
+// Joins the country and the number as people write it at home: "Germany" and "0151 2345678" give +491512345678.
+function maFull(cc,num){
+  const t=String(num||'').trim();if(/^(\+|00)/.test(t))return t;
+  const d=(DIAL.find(x=>x[0]===cc)||[])[1];let n=t.replace(/\D/g,'');if(!d||!n)return '';
+  if(cc==='HU')n=n.replace(/^06/,'');
+  else if(d==='7'||d==='1'){if(n.length===11)n=n.replace(d==='7'?/^[78]/:/^1/,'')}
+  else if(!['IT','SM','VA','CI','CG'].includes(cc))n=n.replace(/^0/,'');   // these countries keep the first 0
+  return '+'+d+n;
 }
 // Phone number for text messages. Shown only when the server can send them.
 function maPhoneHtml(){
@@ -1829,25 +1855,57 @@ function maPhoneHtml(){
   const dis=ma.busy?'disabled':'',m=ma.pmsg?`<p role="status" style="font-size:13px;margin:6px 0 0">${esc(ma.pmsg)}</p>`:'';
   const b=maText()?`<div class="row" style="font-size:14px"><span class="win">✓ Texts go to ${esc(ma.phone)}</span><button data-maph="off" ${dis}>Remove</button></div>`:
     ma.phone?`<label>Enter the code we sent to ${esc(ma.phone)}<input id="ma_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${esc(ma.code)}"></label><div class="links"><button class="p" data-maph="code" ${dis}>Confirm code</button><button data-maph="off" ${dis}>Use another number</button></div>`:
-    `<label>Phone number, with country code<input id="ma_num" type="tel" autocomplete="tel" placeholder="+49 151 2345678" value="${esc(ma.num)}"></label><div class="links"><button class="p" data-maph="phone" ${dis}>Send me a code</button></div>`;
+    `<div class="phr"><label>Country<select id="ma_cc" autocomplete="country"><option value="">Choose…</option>${dialList().map(([c,d,n])=>`<option value="${c}" ${c===maCc()?'selected':''}>${esc(n)} +${d}</option>`).join('')}</select></label><label>Phone number<input id="ma_num" type="tel" autocomplete="tel-national" placeholder="0151 2345678" value="${esc(ma.num)}"></label></div><div class="links"><button class="p" data-maph="phone" ${dis}>Send me a code</button></div>`;
   return `<div style="margin-top:8px"><b style="font-size:14px">📱 Text message alarms</b>${b}${m}<p class="muted" style="font-size:12px;margin:4px 0 0">You get a text when a trade with an alarm is ready. Up to 12 a day.</p></div>`;
 }
 // Kept while typing, because the page repaints when new prices arrive.
-document.addEventListener('input',e=>{if(e.target.id==='ma_num')ma.num=e.target.value;if(e.target.id==='ma_code')ma.code=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='ma_cc')ma.cc=e.target.value;if(e.target.id==='ma_num')ma.num=e.target.value;if(e.target.id==='ma_code')ma.code=e.target.value});
 async function maPhone(action){
   if(ma.busy)return;const m=ma,b={action:action==='off'?'phone_off':action};
-  if(action==='phone')b.phone=m.num.trim();
+  if(action==='phone'){b.phone=maFull(maCc(),m.num);if(!b.phone){m.pmsg='Choose your country and enter your number.';maPaint();return}}
   if(action==='code')b.code=m.code.trim();
   m.busy=true;m.pmsg='';maPaint();
   try{const r=await maApi(b);if(ma===m){maTake(r);m.code='';if(action!=='phone')m.num='';if(action==='code')m.pmsg='Number confirmed.'}}
   catch(x){m.pmsg=isNet(x)?'Cannot reach the server.':(x.message||'That did not work. Try again.')}
   m.busy=false;maPaint();
 }
-function maPaint(){const a=$('#maSet'),b=$('#maBox');if(a)a.innerHTML=maSetHtml(anaSym());if(b)b.innerHTML=maListHtml()}
-async function maLoad(){
-  if(ma.list||ma.loading)return;const m=ma;m.loading=true;
-  try{const r=await maApi({action:'list'});if(ma===m)maTake(r)}catch(e){}
-  m.loading=false;maPaint();
+function maPaint(keepPhone){const a=$('#maSet'),b=$('#maBox');if(a)a.innerHTML=maSetHtml(anaSym());if(b)b.innerHTML=maListHtml();bellPaint(keepPhone)}
+// The bell at the top: every alarm Marcus sent, word for word as in the notification.
+function bellPaint(keepPhone){
+  const b=$('#bellb'),n=$('#belln');b.hidden=!user;n.hidden=!ma.unread;n.textContent=ma.unread>9?'9+':ma.unread;
+  b.setAttribute('aria-label','Marcus alarms'+(ma.unread?', '+ma.unread+' new':''));
+  if(!$('#bell').open)return;
+  const l=ma.list||[],when=t=>new Date(t).toLocaleString('en-GB',{...(S.tz?{timeZone:S.tz}:{}),weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  $('#bell_l').innerHTML=`<p class="muted" style="font-size:13px;margin:4px 0 10px">${l.length?'Watching '+esc(l.map(maName).join(', '))+'. Marcus checks every 5 minutes.':'No alarms are set. Scan a chart on the Charts tab, then tap “Alarm me when this trade is ready” under the plan.'}</p>`+
+    (ma.alerts.map(a=>`<div class="bli ${a.id>ma.fresh?'new':''}"><div class="row"><b>${esc(a.title)}</b></div><p>${esc(a.body)}</p><div class="muted" style="font-size:12px;margin-top:3px">🔍 Marcus Hale · ${esc(when(a.created_at))}</div></div>`).join('')||(l.length?'<p class="muted" style="font-size:14px">Nothing yet. When a trade is ready, it appears here.</p>':''))+
+    (ma.alerts.length?'<p class="muted" style="font-size:12px;margin:8px 0 0">The last 30 alarms from the past 30 days. Prices are from the moment of the alarm. This is a review aid, not financial advice.</p>':'');
+  if(!keepPhone)$('#bell_p').innerHTML=maPhoneHtml();
+}
+async function bellOpen(){
+  if(!user){openLogin('Sign in to see your alarms.');return}
+  const d=$('#bell');if(!d.open)d.showModal();
+  // New ones are those after the last one already read.
+  const mark=()=>{ma.fresh=Math.max(0,...ma.alerts.filter(a=>a.read).map(a=>a.id))};
+  mark();maPaint();await maLoad(true);mark();maPaint(true);if(!d.open||!ma.unread)return;
+  // Marked as read up to the newest one shown. The highlight stays until the bell is opened again.
+  const m=ma,top=ma.alerts[0].id;
+  try{const r=await maApi({action:'read',upto:top});if(ma===m)maTake(r)}catch(e){}
+  maPaint(true);
+}
+$('#bellb').onclick=bellOpen;
+$('#bell').addEventListener('click',e=>{if(e.target.closest('[data-bellx]'))$('#bell').close()});
+setInterval(()=>{if(!document.hidden)maLoad()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)maLoad()});
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.bell&&user)$('#bellb').click()});
+function maLoad(force){
+  const m=ma;if(m.loading)return m.loading;
+  if(!user||m.busy||(!force&&Date.now()-m.at<55000))return null;
+  m.at=Date.now();
+  return m.loading=(async()=>{
+    // An answer that was overtaken by a change made meanwhile is dropped.
+    try{const r=await maApi({action:'list'});if(ma===m&&!m.busy)maTake(r)}catch(e){}
+    m.loading=null;maPaint(true);
+  })();
 }
 // Turns on notifications for this device. The gold and pair alerts stay off unless the user turns them on.
 async function maEnable(){
@@ -1859,13 +1917,13 @@ async function maEnable(){
   return pa.on;
 }
 async function maSet(sym){
-  if(ma.busy)return;const m=ma;m.busy=true;m.msg='';maPaint();
-  // With no device yet, this one has to be turned on first or the alarm would reach nobody.
-  if(m.devices||maText()||await maEnable()){
-    try{const r=await maApi({action:'set',symbol:sym});if(ma===m){maTake(r);m.msg='Alarm set. It will come '+(pa.on?'to this device':ma.devices?'to your other device':'by text to '+ma.phone)+'.'}}
-    catch(x){m.msg=isNet(x)?'Cannot reach the server.':(x.message||'Could not set the alarm.')}
-  }
-  m.busy=false;maPaint();
+  if(ma.busy)return;const m=ma;m.busy=true;m.msg='';maPaint(true);
+  // With no phone yet, offer to turn this one on. The alarm is set either way, because the bell always gets it.
+  if(!m.devices&&!maText())await maEnable();
+  const why=m.msg;
+  try{const r=await maApi({action:'set',symbol:sym});if(ma===m){maTake(r);m.msg=pa.on||m.devices||maText()?'Alarm set. It will come '+(pa.on?'to this device':m.devices?'to your other device':'by text to '+m.phone)+' and to the bell.':'Alarm set. It will show under the bell only. '+why}}
+  catch(x){m.msg=isNet(x)?'Cannot reach the server.':(x.message||'Could not set the alarm.')}
+  m.busy=false;maPaint(true);
 }
 async function maOff(sym){
   if(ma.busy)return;const m=ma;m.busy=true;m.msg='';maPaint();
@@ -2875,7 +2933,7 @@ function openNewPw(){
 async function signOut(){mn=null;mnErr='';mnAt=0;rp=null;rpDay='';rpAt=0;rpErr='';fxd=null;fxErr='';fxAt=0;
   if(dirty)await push();
   try{await api('/auth/v1/logout',{method:'POST'},true)}catch(e){}
-  user=null;sync='';anaChats={};ma=maNew();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
+  user=null;sync='';anaChats={};ma=maNew();if($('#bell').open)$('#bell').close();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
   load();render();
 }
 (function takeHash(){
@@ -2891,6 +2949,7 @@ async function signOut(){mn=null;mnErr='';mnAt=0;rp=null;rpDay='';rpAt=0;rpErr='
     if(recovery&&user)openRecovery();
   }
   booting=false;gate();
+  if(location.hash==='#bell'&&user){history.replaceState(null,'',location.pathname+location.search);$('#bellb').click()}
   if(hashErr){openLogin(hashErr);$('#rs').hidden=false}
 })();
 setInterval(()=>{if(user&&!document.hidden&&tab==='ch'&&Date.now()-fxAt>55*60*1000)fetchFx()},60000);

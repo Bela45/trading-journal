@@ -21,7 +21,13 @@ self.addEventListener('notificationclick', (e) => {
   try { const u = new URL(e.notification.data.url, url); if (u.origin === self.location.origin) url = u.href; } catch (_) { /* keep the site */ }
   e.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: 'window' });
-    if (open.length) { try { return await open[0].focus(); } catch (_) { /* open a new window instead */ } }
+    if (open.length) {
+      try {
+        // Marcus alarms open the bell, where the same message is kept.
+        if (url.endsWith('#bell')) open[0].postMessage({ bell: true });
+        return await open[0].focus();
+      } catch (_) { /* open a new window instead */ }
+    }
     return self.clients.openWindow(url);
   })());
 });

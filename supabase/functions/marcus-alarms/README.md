@@ -8,6 +8,9 @@ notification to every phone or computer where alerts are on:
 - **Trade is ready**: price is at the level and a confirming candle is in, with entry, stop and target
 - **Reminder**: once, about 10 minutes later, if the trade is still ready
 
+Every alarm is also kept for 30 days under the **🔔 bell** at the top of the site, in the same words, even when no phone
+is connected. A red number shows how many are new. Tapping the notification opens the bell.
+
 After that the same side of the same market stays quiet for 4 hours. Nothing is sent when the market is closed.
 It never places a trade. The checks do not call Claude, so they add nothing to the API bill.
 
@@ -16,7 +19,7 @@ On iPhone the site must first be added to the Home Screen and opened from there.
 
 ## Text messages (optional, paid)
 
-Users can also type in a phone number. They get a 6-digit code by text, and the number is used only after they enter it.
+In the bell, users can also choose their country and type in their phone number. They get a 6-digit code by text, and the number is used only after they enter it.
 Texts are sent for **Trade is ready** and the **Reminder**, not for **Get ready**. The limits are 12 alarm texts and
 3 codes per user per day, and 100 texts per day for the whole site.
 
