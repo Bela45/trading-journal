@@ -584,6 +584,28 @@ dialog::backdrop{background:rgba(3,6,12,.62);-webkit-backdrop-filter:blur(5px);b
 .bar2{height:8px;border-radius:99px;overflow:hidden}.bar2 i{border-radius:99px}
 /* notes */
 .dn .tx{line-height:1.5}
+/* agent report */
+body[data-tab=rep] main{max-width:1040px}
+body[data-tab=rep] #view>h2{font-size:18px;margin:22px 2px 10px}
+.rph{padding:18px}.rph .k{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--acc)}
+.rph h2{margin:4px 0 2px!important;font-size:24px!important;letter-spacing:-.02em!important}.rph .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.rph select{min-height:40px;padding:6px 10px;width:auto}.rph .mv{font-size:15px;line-height:1.6;margin:14px 0 0;max-width:72ch}
+.rpk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 8px}
+.rpg{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.rpg .card{margin:0;padding:18px;display:flex;flex-direction:column}
+@media(min-width:820px){.rpg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rps .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.rps .pr{font-size:21px;font-weight:800;letter-spacing:-.02em;margin-right:8px}
+.rps .sc{text-align:right;line-height:1.1}.rps .sc b{font-size:28px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.rps .sc small{display:block;font-size:11.5px;color:var(--mute);margin-top:2px}
+.rpb{display:flex;gap:2px;height:8px;margin:12px 0 5px}.rpb i{display:block;height:100%}.rpb i:first-child{border-radius:99px 0 0 99px;background:var(--win)}.rpb i:last-child{border-radius:0 99px 99px 0;background:var(--loss)}
+.rpl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.rpt{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;margin:14px 0;overflow:hidden}
+.rpt div{padding:9px 12px;border-top:1px solid var(--line)}.rpt div:nth-child(odd){border-right:1px solid var(--line)}.rpt .w{grid-column:1/-1;border-top:0;border-right:0!important;background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.rpt div:nth-child(2),.rpt div:nth-child(4){border-right:1px solid var(--line)}.rpt div:nth-child(3),.rpt div:nth-child(5){border-right:0}
+.rpt small{display:block;font-size:11.5px;color:var(--mute)}.rpt b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}.rpt .w b{font-size:19px}
+.rps p{margin:0 0 12px;font-size:14px;line-height:1.55}.rps dl{margin:0 0 12px;font-size:13.5px;line-height:1.5;display:grid;gap:7px}.rps dt{font-weight:700}.rps dd{margin:0;color:var(--mute)}.rps .links{margin-top:auto}
+.rpa{padding:4px 14px}.rpr{display:grid;grid-template-columns:74px 92px minmax(70px,150px) 44px minmax(0,1fr);gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line);font-size:14px}.rpr:first-child{border-top:0}
+.rpr .rpb{margin:0;height:7px}.rpr .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.rpr .why{font-size:13px;color:var(--mute);line-height:1.45}
+.rpr.h{font-size:11.5px;color:var(--mute);font-weight:600;padding:8px 0}
+@media(max-width:640px){.rpk{grid-template-columns:repeat(2,minmax(0,1fr))}.rpr{grid-template-columns:66px 88px minmax(0,1fr) 40px;gap:6px 10px}.rpr .why{grid-column:1/-1}.rpr.h .why{display:none}}
 /* scrollbars */
 *{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 /* brand mark on the start page */
@@ -631,7 +653,7 @@ button.big{border-radius:14px}
 <dialog id="dlg"></dialog>
 <dialog id="dlg2"></dialog>
 <script>
-const NAVI={"cal": "<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"3\"/><path d=\"M8 3v4M16 3v4M3.5 10h17\"/>", "jr": "<path d=\"M6 3.5h10a2 2 0 0 1 2 2v15l-3-2-3 2-3-2-3 2v-15a2 2 0 0 1 2-2z\"/><path d=\"M9 9h6M9 13h4\"/>", "notes": "<path d=\"M5 4h14v12l-4 4H5z\"/><path d=\"M15 20v-4h4M8.5 9h7M8.5 13h4\"/>", "ch": "<path d=\"M4 20V4M4 20h16\"/><path d=\"M8 16l3.5-4.5 3 2.5L19 8\"/>", "nw": "<path d=\"M5 5h11a2 2 0 0 1 2 2v12H7a2 2 0 0 1-2-2z\"/><path d=\"M18 9h1.5A1.5 1.5 0 0 1 21 10.5V18a1 1 0 0 1-1 1h-2M8.5 9h6M8.5 13h6M8.5 16h3\"/>", "cap": "<rect x=\"3\" y=\"6.5\" width=\"18\" height=\"12\" rx=\"3\"/><path d=\"M3 10.5h18M16.5 14.5h1.5\"/>", "calc": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"3\"/><path d=\"M8.5 7.5h7M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01\"/>", "grow": "<path d=\"M3.5 17l5.5-5.5 4 4L20.5 7\"/><path d=\"M15 7h5.5v5.5\"/>", "cot": "<rect x=\"4\" y=\"11\" width=\"4\" height=\"9\" rx=\"1\"/><rect x=\"10\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/><rect x=\"16\" y=\"8\" width=\"4\" height=\"12\" rx=\"1\"/>"};
+const NAVI={"rep": "<path d=\"M6 3.5h8.5L19 8v12.5H6z\"/><path d=\"M14 3.5V8.5h5M9.5 17v-3M12.5 17v-6M15.5 17v-4\"/>", "cal": "<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"3\"/><path d=\"M8 3v4M16 3v4M3.5 10h17\"/>", "jr": "<path d=\"M6 3.5h10a2 2 0 0 1 2 2v15l-3-2-3 2-3-2-3 2v-15a2 2 0 0 1 2-2z\"/><path d=\"M9 9h6M9 13h4\"/>", "notes": "<path d=\"M5 4h14v12l-4 4H5z\"/><path d=\"M15 20v-4h4M8.5 9h7M8.5 13h4\"/>", "ch": "<path d=\"M4 20V4M4 20h16\"/><path d=\"M8 16l3.5-4.5 3 2.5L19 8\"/>", "nw": "<path d=\"M5 5h11a2 2 0 0 1 2 2v12H7a2 2 0 0 1-2-2z\"/><path d=\"M18 9h1.5A1.5 1.5 0 0 1 21 10.5V18a1 1 0 0 1-1 1h-2M8.5 9h6M8.5 13h6M8.5 16h3\"/>", "cap": "<rect x=\"3\" y=\"6.5\" width=\"18\" height=\"12\" rx=\"3\"/><path d=\"M3 10.5h18M16.5 14.5h1.5\"/>", "calc": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"3\"/><path d=\"M8.5 7.5h7M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01\"/>", "grow": "<path d=\"M3.5 17l5.5-5.5 4 4L20.5 7\"/><path d=\"M15 7h5.5v5.5\"/>", "cot": "<rect x=\"4\" y=\"11\" width=\"4\" height=\"9\" rx=\"1\"/><rect x=\"10\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/><rect x=\"16\" y=\"8\" width=\"4\" height=\"12\" rx=\"1\"/>"};
 const MAJ=['USD','EUR','GBP','JPY','AUD','CAD','CHF','NZD'];
 const PAIRS=['EURUSD','GBPUSD','USDJPY','AUDUSD','USDCAD','USDCHF','NZDUSD','EURJPY','GBPJPY','XAUUSD','XAGUSD','US30','NAS100','SPX500','US02Y','US05Y','US10Y','US30Y'];
 const TVS={XAUUSD:'OANDA:XAUUSD',XAGUSD:'OANDA:XAGUSD',US30:'OANDA:US30USD',NAS100:'OANDA:NAS100USD',SPX500:'OANDA:SPX500USD',US02Y:'TVC:US02Y',US05Y:'TVC:US05Y',US10Y:'TVC:US10Y',US30Y:'TVC:US30Y'};
@@ -665,10 +687,10 @@ const cls=n=>n>0?'win':n<0?'loss':'';
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
 
 function render(){gate();document.body.dataset.tab=tab;
-  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['notes','Notes'],['ch','Charts'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k]}</svg><span>${l}</span></button>`).join('');
-  const html=({cal:vCal,jr:vJr,notes:vNotes,ch:vCh,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
+  $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['notes','Notes'],['ch','Charts'],['rep','Agent Report'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k]}</svg><span>${l}</span></button>`).join('');
+  const html=({cal:vCal,jr:vJr,notes:vNotes,ch:vCh,rep:vRep,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
-  paintAcct();maybeFx();maybeCot();maybeGold();if(tab==='ch')loadLive();
+  paintAcct();maybeFx();maybeCot();maybeGold();maybeRep();if(tab==='ch')loadLive();
 }
 const pc=(n,d=1)=>(n>=0?'+':'−')+Math.abs(n).toFixed(d)+'%';
 function stats(list){const w=list.filter(t=>t.pnl>0).length,l=list.filter(t=>t.pnl<0).length,n=list.length,p=sum(list);
@@ -1903,6 +1925,67 @@ function vCh(){
   <p class="muted">Tip: on a chart, press the camera icon, copy the image link or save the snapshot, then attach it to a trade.</p></div>
   <div class="note">The live charts above load from TradingView, so they need an internet connection. The pair buttons open a full TradingView chart in a new tab or in the app.</div></div></div>`;
 }
+// Agent Report: Elena Fischer scans the 28 pairs at 05:00 Germany time, Monday to Friday (agent-report Edge Function).
+// This page only reads the saved reports, so opening it never starts a scan.
+let rp=null,rpDay='',rpErr='',rpBusy=false,rpAt=0,rpF='all';
+const DE='Europe/Berlin',rpDe=(ms,o)=>new Intl.DateTimeFormat('en-GB',{timeZone:DE,...o}).format(ms);
+const rpToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:DE,year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());
+const rpDate=(d,o)=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',...(o||{weekday:'long',day:'numeric',month:'long',year:'numeric'})}).format(Date.parse(d+'T12:00:00Z'));
+async function fetchRep(){
+  if(!user||rpBusy)return;rpBusy=true;
+  try{const r=await api('/rest/v1/agent_reports?select=report_date,status,updated_at,data&order=report_date.desc&limit=10',{},true);rp=Array.isArray(r)?r:[];rpErr=''}
+  catch(x){rpErr=isNet(x)?'Cannot reach the report. Check your connection.':x.status===401?'Please sign in again.':'The report is unavailable right now.'}
+  rpBusy=false;rpAt=Date.now();if(tab==='rep')render();
+}
+function maybeRep(){if(user&&tab==='rep'&&!rpBusy&&Date.now()-rpAt>5*60*1000)fetchRep()}
+setInterval(()=>{if(!document.hidden)maybeRep()},60000);
+// The next 05:00 on a weekday in Germany, in words.
+function rpNext(){
+  const h=+rpDe(Date.now(),{hour:'2-digit',hourCycle:'h23'}),d=new Date(rpToday()+'T12:00:00Z');
+  if(h>=5)d.setUTCDate(d.getUTCDate()+1);
+  while(d.getUTCDay()===0||d.getUTCDay()===6)d.setUTCDate(d.getUTCDate()+1);
+  return rpDate(d.toISOString().slice(0,10),{weekday:'long',day:'numeric',month:'short'})+' at 05:00 Germany time';
+}
+const rpPair=s=>s.slice(0,3)+'/'+s.slice(3);
+const rpPx=(s,v)=>Number(v).toFixed(s.endsWith('JPY')?3:5);
+const rpChip=d=>d==='bullish'?'<span class="dch dup">▲ Bullish</span>':d==='bearish'?'<span class="dch ddn">▼ Bearish</span>':'<span class="dch dfl">● Neutral</span>';
+const rpBar=b=>{const x=Math.max(2,Math.min(98,+b||0));return `<div class="rpb" role="img" aria-label="${+b}% bullish, ${100-b}% bearish"><i style="width:${x}%"></i><i style="width:${100-x}%"></i></div>`};
+function rpSetup(x){
+  const P=v=>rpPx(x.symbol,v),buy=x.side==='Buy';
+  const how={market:`${x.side} now, price is in the zone`,limit:`${x.side} limit, wait for the ${buy?'pullback':'bounce'}`,stop:`${x.side} stop, wait for the ${buy?'break higher':'break lower'}`}[x.order]||x.side;
+  const L=[['Enter when',x.trigger],['Cancel if',x.invalid_if],['Main risk',x.risk]].filter(l=>l[1]);
+  return `<article class="card rps"><div class="top"><div><span class="pr">${esc(rpPair(x.symbol))}</span>${rpChip(x.dir)}<div class="muted" style="font-size:13px;margin-top:4px">${esc(how)}</div></div>
+  <div class="sc"><b class="${buy?'win':'loss'}">${+x.score}%</b><small>${buy?'bullish':'bearish'} score</small></div></div>
+  ${rpBar(x.bull)}<div class="rpl"><span>Bullish ${+x.bull}%</span><span>Bearish ${100-x.bull}%</span></div>
+  <div class="rpt"><div class="w"><small>Entry zone</small><b>${P(x.entry_low)} – ${P(x.entry_high)}</b></div>
+  <div><small>Stop loss</small><b class="loss">${P(x.stop)}</b></div><div><small>Price at scan</small><b>${P(x.price)}</b></div>
+  <div><small>Target 1 · ${+x.rr1}R</small><b class="win">${P(x.target1)}</b></div><div><small>Target 2 · ${+x.rr2}R</small><b class="win">${P(x.target2)}</b></div></div>
+  <p>${esc(x.why)}</p>${L.length?`<dl>${L.map(([a,b])=>`<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`:''}
+  <div class="links"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent('FX:'+x.symbol)}" target="_blank" rel="noopener">Open chart</a></div></article>`;
+}
+function vRep(){
+  const card=(t,m)=>`<div class="card rph"><div class="k">Agent Report</div><h2>${t}</h2><p class="muted" style="margin:6px 0 0">${m}</p></div>`;
+  if(!user)return card('Daily forex report','Sign in to read it.');
+  if(!rp)return card(rpErr?'Report unavailable':'Loading the report…',rpErr?esc(rpErr)+' <button data-rpr="1">Try again</button>':'One moment.');
+  const today=rpToday(),t0=rp.find(r=>r.report_date===today),done=rp.filter(r=>r.status==='ready'&&r.data&&Array.isArray(r.data.pairs));
+  const stuck=t0&&t0.status==='running'&&Date.now()-Date.parse(t0.updated_at)>10*60*1000;
+  const note=rpErr?esc(rpErr)+' Showing the last loaded report.':!t0||t0.status==='ready'?'':t0.status==='closed'?'The forex market is closed today, so there is no new report.':t0.status==='running'&&!stuck?'Elena is scanning the market now. The new report appears here in a few minutes.':'Today’s scan did not finish, so there is no new report for today.';
+  if(!done.length)return card('Your first report is on its way',(note||'Elena Fischer, your forex strategist, scans 28 forex pairs every weekday morning.')+' Next scan: '+rpNext()+'.');
+  const r=done.find(x=>x.report_date===rpDay)||done[0],d=r.data,S5=d.setups||[],n=k=>d.pairs.filter(p=>p.dir===k).length;
+  const at=Date.parse(d.scanned_at),list=d.pairs.filter(p=>rpF==='all'||p.dir===rpF),old=r===done[0]&&r.report_date!==today;
+  return `<div class="card rph"><div class="hd"><div><div class="k">Agent Report</div><h2>${rpDate(r.report_date)}</h2><div class="muted" style="font-size:13px">Elena Fischer, forex strategist · scanned ${rpDe(at,{hour:'2-digit',minute:'2-digit'})} Germany time</div></div>
+  ${done.length>1?`<select id="rpSel" aria-label="Choose a report">${done.map(x=>`<option value="${esc(x.report_date)}" ${x===r?'selected':''}>${rpDate(x.report_date,{weekday:'short',day:'numeric',month:'short'})}</option>`).join('')}</select>`:''}</div>
+  ${d.market_view?`<p class="mv">${esc(d.market_view)}</p>`:''}</div>
+  ${note?`<div class="note" role="status">${note}</div>`:''}${old?`<div class="note">This is the latest report. Prices have moved since then. Next scan: ${rpNext()}.</div>`:''}
+  <div class="rpk"><div class="stat"><small>Trade ideas</small><b>${S5.length}</b></div><div class="stat"><small>Bullish pairs</small><b>${n('bullish')}</b></div><div class="stat"><small>Bearish pairs</small><b>${n('bearish')}</b></div><div class="stat"><small>Neutral pairs</small><b>${n('neutral')}</b></div></div>
+  <h2>Recommended entries</h2>${S5.length?`<div class="rpg">${S5.map(rpSetup).join('')}</div>`:'<div class="card"><b>No trade today</b><p class="muted" style="margin:4px 0 0">No pair had a clear edge and a good entry this morning. Standing aside is the recommendation.</p></div>'}
+  <h2>All pairs</h2><div class="chips">${[['all','All '+d.pairs.length],['bullish','Bullish'],['bearish','Bearish'],['neutral','Neutral']].map(([k,l])=>`<button class="${rpF===k?'on':''}" aria-pressed="${rpF===k}" data-rpf="${k}">${l}</button>`).join('')}</div>
+  <div class="card rpa"><div class="rpr h"><span>Pair</span><span>Direction</span><span>Bullish / bearish</span><span class="v">Score</span><span class="why">Reason</span></div>${list.map(p=>`<div class="rpr"><b>${esc(rpPair(p.symbol))}</b><span>${rpChip(p.dir)}</span>${rpBar(p.bull)}<span class="v">${+p.score}%</span><span class="why">${esc(p.reason)}</span></div>`).join('')||'<p class="muted">No pairs in this group.</p>'}</div>
+  ${d.failed&&d.failed.length?`<p class="muted" style="font-size:12px">No prices this morning for ${esc(d.failed.map(rpPair).join(', '))}.</p>`:''}
+  <p class="muted" style="font-size:12.5px;line-height:1.5">The score is Elena’s estimate for the next one to three trading days, not a measured win rate. She does not see news, so check the calendar before you enter. R is the reward compared with the risk to the stop. Next scan: ${rpNext()}. Not financial advice.</p>`;
+}
+document.addEventListener('click',e=>{const f=e.target.closest('[data-rpf]');if(f){const y=scrollY;rpF=f.dataset.rpf;render();scrollTo(0,y);return}if(e.target.closest('[data-rpr]')){rpErr='';render();fetchRep()}});
+document.addEventListener('change',e=>{if(e.target.id==='rpSel'){rpDay=e.target.value;render()}});
 let fmo=null;
 const RSL={good:'▲ Good',flat:'● Neutral',bad:'▼ Bad'};
 function parseNum(x){if(x===undefined||x===null)return NaN;const t=String(x).replace(/,/g,'').match(/-?\d+(\.\d+)?/);return t?parseFloat(t[0]):NaN}
@@ -2749,7 +2832,7 @@ function openNewPw(){
     $('#dlg').close();status('Password updated');
   };
 }
-async function signOut(){fxd=null;fxErr='';fxAt=0;
+async function signOut(){rp=null;rpDay='';rpAt=0;rpErr='';fxd=null;fxErr='';fxAt=0;
   if(dirty)await push();
   try{await api('/auth/v1/logout',{method:'POST'},true)}catch(e){}
   user=null;sync='';anaChats={};ma=maNew();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
