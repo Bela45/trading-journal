@@ -67,3 +67,18 @@ begin
 end $$;
 revoke all on function public.marcus_code_check(uuid, text) from public, anon, authenticated;
 grant execute on function public.marcus_code_check(uuid, text) to service_role;
+
+-- What the bell on the site shows: every alarm that rang, in the same words as the notification. Kept for 30 days.
+create table if not exists public.marcus_alerts (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  symbol text not null,
+  kind text not null check (kind in ('ready', 'remind', 'level')),
+  title text not null,
+  body text not null,
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists marcus_alerts_user on public.marcus_alerts (user_id, id desc);
+alter table public.marcus_alerts enable row level security;
+revoke all on public.marcus_alerts from anon, authenticated;
