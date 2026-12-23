@@ -553,6 +553,12 @@ label{font-size:12px;font-weight:600;letter-spacing:.02em}
 .chips button.on{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 92%,#fff),var(--acc));box-shadow:0 4px 14px var(--glow)}
 .links a{font-weight:600;font-size:14px}
 .note{border-radius:12px}
+.mng{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px;margin:10px 0}
+.mng .mni{margin:0;display:flex;flex-direction:column;gap:8px}.mni p{margin:0;font-size:13.5px;line-height:1.5;color:var(--mute)}
+.mnm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;color:var(--mute)}.mns{color:var(--ink);letter-spacing:.04em}
+.mnt{font-size:16px;font-weight:650;line-height:1.35;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}.mnt:hover,.mnt:focus-visible{text-decoration:underline}
+.mnf{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}.mne{font-size:12px;font-weight:650;padding:3px 9px;border-radius:99px}
+.mnl{font-size:12.5px;font-weight:650;color:var(--win)}.mnl::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}.mnl.off{color:var(--mute)}
 /* calendar */
 .grid{gap:5px}.dow{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
 .day{border-radius:12px;background:color-mix(in srgb,var(--bg) 55%,var(--card));transition:transform .1s,border-color .15s}.day:hover{border-color:var(--acc)}
@@ -638,7 +644,7 @@ button.big{border-radius:14px}
    <li><b>Loss limits</b><span>Set your daily and overall limits. See how much is left and get a warning before you breach.</span></li>
    <li><b>Position calculator</b><span>Lot size for gold, US30 and forex, and how many pips equal 1% of your capital.</span></li>
    <li><b>Growth graph</b><span>Your balance curve, best and worst day, and your biggest drawdown.</span></li>
-   <li><b>News and events</b><span>High-impact events for the major currencies, shown in your own timezone.</span></li>
+   <li><b>News and events</b><span>Live war and forex headlines from BBC News, plus high-impact events for the major currencies in your own timezone.</span></li>
    <li><b>On every device</b><span>Sign in on your phone or computer and your journal is already there.</span></li>
   </ul></section>
  <section class="hsec"><h2>Start in three steps</h2>
@@ -690,7 +696,7 @@ function render(){gate();document.body.dataset.tab=tab;
   $('#nav').innerHTML=[['cal','Calendar'],['jr','Journal'],['notes','Notes'],['ch','Charts'],['rep','Agent Report'],['nw','News'],['cap','Capital'],['calc','Calc'],['grow','Grow'],['cot','COT']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}"${tab===k?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAVI[k]}</svg><span>${l}</span></button>`).join('');
   const html=({cal:vCal,jr:vJr,notes:vNotes,ch:vCh,rep:vRep,nw:vNwEv,cap:vCap,calc:vCalc,grow:vGrow,cot:vCot})[tab]()+(warn?`<p class="loss">${warn}</p>`:'');
   if(tab==='ch'&&$('#liveSec'))patchCharts(html);else $('#view').innerHTML=html;
-  paintAcct();maybeFx();maybeCot();maybeGold();maybeRep();if(tab==='ch')loadLive();
+  paintAcct();maybeFx();maybeCot();maybeGold();maybeRep();maybeNews();if(tab==='ch')loadLive();
 }
 const pc=(n,d=1)=>(n>=0?'+':'−')+Math.abs(n).toFixed(d)+'%';
 function stats(list){const w=list.filter(t=>t.pnl>0).length,l=list.filter(t=>t.pnl<0).length,n=list.length,p=sum(list);
@@ -2005,10 +2011,44 @@ document.addEventListener('change',e=>{
   if(!ev.man){const a=autoRes(ev);if(a)ev.res=a}
   save();render();
 });
+// Market news feed: every 30 minutes the market-news Edge Function adds war and forex stories from the BBC.
+// This page only reads the saved news, so opening it never starts a check.
+let mn=null,mnErr='',mnBusy=false,mnAt=0,mnF='all';
+const MNC={war:['🌍','War and geopolitics'],forex:['💱','Forex and economy']};
+const mnTime=t=>new Intl.DateTimeFormat('en-GB',{timeZone:S.tz,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(Date.parse(t));
+const mnAgo=t=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(t))/60000));return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':mnTime(t)};
+async function fetchNews(){
+  if(!user||mnBusy)return;mnBusy=true;
+  try{const r=await api('/rest/v1/market_news?select=news_date,items:data->items,checked_at:data->>checked_at&order=news_date.desc&limit=2',{},true);mn=Array.isArray(r)?r:[];mnErr=''}
+  catch(x){mnErr=isNet(x)?'Cannot reach the news. Check your connection.':x.status===401?'Please sign in again.':'The news is unavailable right now.'}
+  mnBusy=false;mnAt=Date.now();mnPaint();
+}
+function maybeNews(){if(user&&tab==='nw'&&!mnBusy&&Date.now()-mnAt>2*60*1000)fetchNews()}
+setInterval(()=>{if(!document.hidden)maybeNews()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)maybeNews()});
+// Repainting replaces the links and buttons, so keep the keyboard focus where it was.
+function mnPaint(){const b=$('#mnBox');if(!b)return;const f=b.contains(document.activeElement)?document.activeElement:null,k=f&&(f.dataset.mnf||f.href);b.innerHTML=mnHtml();if(k){const n=[...b.querySelectorAll('a,button')].find(x=>(x.dataset.mnf||x.href)===k);if(n)n.focus({preventScroll:true})}}
+function mnItem(n){
+  const ef=n.effects.map(e=>`<span class="mne ${e.direction==='up'?'dup':e.direction==='down'?'ddn':'dfl'}">${esc(LBL[e.asset]||e.asset)} ${e.direction==='up'?'▲ up':e.direction==='down'?'▼ down':'● unclear'}</span>`).join('');
+  return `<article class="card mni"><div class="mnm"><b class="mns">${esc(n.source)}</b><span>${(MNC[n.category]||['',''])[1]}</span><span title="${mnTime(n.published_at)}">${mnAgo(n.published_at)}</span>${n.impact==='high'?'<span class="tag hi">High impact</span>':''}</div>
+  <a class="mnt" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a><p>${esc(n.why)}</p><div class="mnf">${ef}</div></article>`;
+}
+function mnHtml(){
+  const last=mn&&mn.map(x=>x.checked_at).filter(Boolean).sort().pop(),late=last&&Date.now()-Date.parse(last)>75*60*1000;
+  const head=`<div class="bar"><h2>Market news</h2>${last?`<span class="mnl${late?' off':''}">${late?'Last checked':'Live · checked'} ${mnAgo(last)}</span>`:''}</div>`;
+  if(!mn)return head+(mnErr?`<div class="card" role="alert"><p style="margin:0 0 8px">${esc(mnErr)}</p><button data-mnr="1">Try again</button></div>`:'<div class="card muted" role="status">Loading the news…</div>');
+  const seen=new Set(),all=mn.flatMap(x=>x.items||[]).filter(i=>MNC[i.category]&&!seen.has(i.link)&&seen.add(i.link)).sort((a,b)=>b.published_at.localeCompare(a.published_at)).slice(0,40);
+  const l=all.filter(i=>mnF==='all'||i.category===mnF);
+  return head+`${mnErr?`<div class="note" role="status">${esc(mnErr)} Showing the last loaded news.</div>`:late?'<div class="note" role="status">The feed is running late, so newer stories may be missing.</div>':''}
+  <div class="chips">${[['all','All '+all.length],...Object.keys(MNC).map(k=>[k,MNC[k].join(' ')+' '+all.filter(i=>i.category===k).length])].map(([k,t])=>`<button class="${mnF===k?'on':''}" aria-pressed="${mnF===k}" data-mnf="${k}">${t}</button>`).join('')}</div>
+  ${l.length?`<div class="mng">${l.map(mnItem).join('')}</div>`:`<p class="muted">${last?'No war or forex story looks like a market catalyst right now.':'The first stories arrive at the next check, within 30 minutes.'}</p>`}
+  <p class="muted" style="font-size:12.5px;line-height:1.5">War and forex headlines from BBC News, checked every 30 minutes. AI picks the stories and the likely direction from the headlines only, so read the article and check your chart. Not financial advice.</p>`;
+}
+document.addEventListener('click',e=>{const f=e.target.closest('[data-mnf]');if(f){mnF=f.dataset.mnf;mnPaint()}else if(e.target.closest('[data-mnr]')){mnErr='';mnPaint();fetchNews()}});
 function vNwEv(){
   const list=evs().filter(e=>fc.has(e.cur)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const up=list.filter(e=>e.date>=iso(new Date()));
-  return `<div class="bar"><h2>High-impact news</h2><button class="p" data-adde="1">Add event</button></div>
+  return `<div id="mnBox">${mnHtml()}</div><div class="bar"><h2>High-impact news</h2><button class="p" data-adde="1">Add event</button></div>
   <div class="chips">${MAJ.map(c=>`<button class="${fc.has(c)?'on':''}" data-c="${c}">${c}</button>`).join('')}</div>
   <label style="margin-top:0">Show times in<select id="tzSel">${tzOpts(S.tz)}</select></label><div class="links"><a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">Forex Factory</a><a href="https://www.tradingview.com/economic-calendar/" target="_blank" rel="noopener">TradingView calendar</a><button data-nfp="1">Add this month's NFP</button></div>
   <div class="note">This page can't pull live data from Forex Factory. Copy the red-folder events you trade around into this list. They appear as red dots on your calendar.</div>
@@ -2832,7 +2872,7 @@ function openNewPw(){
     $('#dlg').close();status('Password updated');
   };
 }
-async function signOut(){rp=null;rpDay='';rpAt=0;rpErr='';fxd=null;fxErr='';fxAt=0;
+async function signOut(){mn=null;mnErr='';mnAt=0;rp=null;rpDay='';rpAt=0;rpErr='';fxd=null;fxErr='';fxAt=0;
   if(dirty)await push();
   try{await api('/auth/v1/logout',{method:'POST'},true)}catch(e){}
   user=null;sync='';anaChats={};ma=maNew();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
