@@ -1,21 +1,14 @@
 // Rules for the Market News agent: which feeds to read, how to read them, and what is allowed onto the page.
-// CNN stopped updating its own RSS feeds in 2024, so CNN headlines come from the Google News feed limited to cnn.com.
-const google = (words: string) =>
-  "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=" + encodeURIComponent(`site:cnn.com when:1d (${words})`);
-
-export const FEEDS = [
-  { source: "BBC", url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
-  { source: "BBC", url: "https://feeds.bbci.co.uk/news/business/rss.xml" },
-  { source: "CNN", url: google("war OR military OR ceasefire OR missile OR troops OR sanctions OR oil") },
-  { source: "CNN", url: google('dollar OR inflation OR "Federal Reserve" OR "central bank" OR "interest rates" OR tariffs OR economy OR jobs') },
-];
-export type Source = "BBC" | "CNN";
+// Only the BBC, which offers public RSS feeds. CNN stopped updating its own feeds in 2024, and Google News, the other way to
+// get CNN headlines, refuses requests from Supabase and allows only personal feed readers.
+const bbc = (section: string) => `https://feeds.bbci.co.uk/news/${section}/rss.xml`;
+export const FEEDS = ["world", "business", "world/middle_east", "world/europe", "world/us_and_canada", "world/asia"].map(bbc);
 export const CATEGORIES = ["war", "forex"];
 export const ASSETS = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "XAUUSD", "US30"];
 export const MAX_PICKS = 12; // per check
 export const MAX_ITEMS = 40; // per day
 const MAX_AGE = 24 * 3600 * 1000;
-const PER_SOURCE = 40;
+const MAX_STORIES = 60; // sent to Claude in one check
 
 // A cheap first filter, so headlines that are clearly about something else never cost a Claude call. It is wide on purpose.
 const TOPIC = new RegExp("\\b(" + [
@@ -26,9 +19,9 @@ const TOPIC = new RegExp("\\b(" + [
 ].join("|") + ")\\b", "i");
 export const onTopic = (s: { title: string; summary: string }) => TOPIC.test(s.title + " " + s.summary);
 
-// Remembers a story by its headline, because Google's links to the same story can change.
-export const storyKey = (s: { source: string; title: string }) =>
-  (s.source + s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")).slice(0, 80);
+// Remembers a story by its headline, so one that is in several feeds, or gets a new link, counts once.
+export const storyKey = (s: { title: string }) =>
+  s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 80);
 
 export const berlinDate = (ms: number) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
@@ -47,50 +40,43 @@ function field(xml: string, tag: string) {
 }
 const plain = (s: string, n: number) => decode(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim().slice(0, n);
 
-// Only links to the publisher, or to Google News for CNN, may reach the page.
-export function safeLink(link: string, source: Source) {
+// Only links to the BBC may reach the page.
+export function safeLink(link: string) {
   try {
     const u = new URL(link), on = (d: string) => u.hostname === d || u.hostname.endsWith("." + d);
     if (u.protocol === "http:") u.protocol = "https:";
     if (u.protocol !== "https:" || u.username || u.port) return null;
-    const ok = source === "BBC" ? on("bbc.co.uk") || on("bbc.com") : on("cnn.com") || u.hostname === "news.google.com";
-    if (!ok) return null;
+    if (!on("bbc.co.uk") && !on("bbc.com")) return null;
     for (const k of [...u.searchParams.keys()]) if (/^(at_|utm_)/.test(k)) u.searchParams.delete(k);
     return u.href;
   } catch (_) { return null; }
 }
 
-export interface Story { id: number; source: Source; title: string; summary: string; link: string; published_at: string }
+export interface Story { id: number; source: string; title: string; summary: string; link: string; published_at: string }
 
-export function parseFeed(xml: string, source: Source): Omit<Story, "id">[] {
+export function parseFeed(xml: string): Omit<Story, "id">[] {
   const out: Omit<Story, "id">[] = [];
   for (const [item] of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi)) {
-    let title = plain(field(item, "title"), 250);
-    if (source === "CNN") {
-      const from = item.match(/<source[^>]*\surl="([^"]*)"/i)?.[1];
-      if (from && !safeLink(from, "CNN")) continue;
-      title = title.replace(/\s+[-|–]\s+CNN(\s+\w+)?$/i, "");
-    }
-    const link = safeLink(field(item, "link"), source), at = Date.parse(field(item, "pubDate"));
+    const title = plain(field(item, "title"), 250), link = safeLink(field(item, "link")), at = Date.parse(field(item, "pubDate"));
     if (!title || !link || !Number.isFinite(at)) continue;
-    // Google's description only repeats the headline.
-    out.push({ source, title, summary: source === "BBC" ? plain(field(item, "description"), 300) : "", link, published_at: new Date(at).toISOString() });
+    out.push({ source: "BBC", title, summary: plain(field(item, "description"), 300), link, published_at: new Date(at).toISOString() });
   }
   return out;
 }
 
-// Newest first and on topic, no old, repeated or already checked stories, and a limit per source so one cannot crowd out the other.
+// Newest first and on topic, no old, repeated or already checked stories.
 export function shortlist(stories: Omit<Story, "id">[], now: number, known: string[] = []): Story[] {
-  const seen = new Set<string>(known), count: Record<string, number> = {};
+  const seen = new Set<string>(known);
   return stories
     .filter((s) => { if (!onTopic(s)) return false; const t = Date.parse(s.published_at); return t <= now + 3600 * 1000 && now - t <= MAX_AGE; })
     .sort((a, b) => b.published_at.localeCompare(a.published_at))
     .filter((s) => {
       const k = storyKey(s);
-      if (seen.has(k) || seen.has(s.link) || (count[s.source] || 0) >= PER_SOURCE) return false;
-      seen.add(k); seen.add(s.link); count[s.source] = (count[s.source] || 0) + 1;
+      if (seen.has(k) || seen.has(s.link)) return false;
+      seen.add(k); seen.add(s.link);
       return true;
     })
+    .slice(0, MAX_STORIES)
     .map((s, i) => ({ id: i + 1, ...s }));
 }
 

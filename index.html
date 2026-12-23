@@ -644,7 +644,7 @@ button.big{border-radius:14px}
    <li><b>Loss limits</b><span>Set your daily and overall limits. See how much is left and get a warning before you breach.</span></li>
    <li><b>Position calculator</b><span>Lot size for gold, US30 and forex, and how many pips equal 1% of your capital.</span></li>
    <li><b>Growth graph</b><span>Your balance curve, best and worst day, and your biggest drawdown.</span></li>
-   <li><b>News and events</b><span>Live war and forex headlines from BBC and CNN, plus high-impact events for the major currencies in your own timezone.</span></li>
+   <li><b>News and events</b><span>Live war and forex headlines from BBC News, plus high-impact events for the major currencies in your own timezone.</span></li>
    <li><b>On every device</b><span>Sign in on your phone or computer and your journal is already there.</span></li>
   </ul></section>
  <section class="hsec"><h2>Start in three steps</h2>
@@ -2011,7 +2011,7 @@ document.addEventListener('change',e=>{
   if(!ev.man){const a=autoRes(ev);if(a)ev.res=a}
   save();render();
 });
-// Market news feed: every 30 minutes the market-news Edge Function adds war and forex stories from BBC and CNN.
+// Market news feed: every 30 minutes the market-news Edge Function adds war and forex stories from the BBC.
 // This page only reads the saved news, so opening it never starts a check.
 let mn=null,mnErr='',mnBusy=false,mnAt=0,mnF='all';
 const MNC={war:['🌍','War and geopolitics'],forex:['💱','Forex and economy']};
@@ -2019,7 +2019,7 @@ const mnTime=t=>new Intl.DateTimeFormat('en-GB',{timeZone:S.tz,day:'numeric',mon
 const mnAgo=t=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(t))/60000));return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':mnTime(t)};
 async function fetchNews(){
   if(!user||mnBusy)return;mnBusy=true;
-  try{const r=await api('/rest/v1/market_news?select=news_date,items:data->items,checked_at:data->>checked_at,missing:data->missing&order=news_date.desc&limit=2',{},true);mn=Array.isArray(r)?r:[];mnErr=''}
+  try{const r=await api('/rest/v1/market_news?select=news_date,items:data->items,checked_at:data->>checked_at&order=news_date.desc&limit=2',{},true);mn=Array.isArray(r)?r:[];mnErr=''}
   catch(x){mnErr=isNet(x)?'Cannot reach the news. Check your connection.':x.status===401?'Please sign in again.':'The news is unavailable right now.'}
   mnBusy=false;mnAt=Date.now();mnPaint();
 }
@@ -2038,12 +2038,11 @@ function mnHtml(){
   const head=`<div class="bar"><h2>Market news</h2>${last?`<span class="mnl${late?' off':''}">${late?'Last checked':'Live · checked'} ${mnAgo(last)}</span>`:''}</div>`;
   if(!mn)return head+(mnErr?`<div class="card" role="alert"><p style="margin:0 0 8px">${esc(mnErr)}</p><button data-mnr="1">Try again</button></div>`:'<div class="card muted" role="status">Loading the news…</div>');
   const seen=new Set(),all=mn.flatMap(x=>x.items||[]).filter(i=>MNC[i.category]&&!seen.has(i.link)&&seen.add(i.link)).sort((a,b)=>b.published_at.localeCompare(a.published_at)).slice(0,40);
-  const l=all.filter(i=>mnF==='all'||i.category===mnF),miss=(mn[0]&&mn[0].missing)||[];
+  const l=all.filter(i=>mnF==='all'||i.category===mnF);
   return head+`${mnErr?`<div class="note" role="status">${esc(mnErr)} Showing the last loaded news.</div>`:late?'<div class="note" role="status">The feed is running late, so newer stories may be missing.</div>':''}
   <div class="chips">${[['all','All '+all.length],...Object.keys(MNC).map(k=>[k,MNC[k].join(' ')+' '+all.filter(i=>i.category===k).length])].map(([k,t])=>`<button class="${mnF===k?'on':''}" aria-pressed="${mnF===k}" data-mnf="${k}">${t}</button>`).join('')}</div>
   ${l.length?`<div class="mng">${l.map(mnItem).join('')}</div>`:`<p class="muted">${last?'No war or forex story looks like a market catalyst right now.':'The first stories arrive at the next check, within 30 minutes.'}</p>`}
-  ${miss.length?`<p class="muted" style="font-size:12.5px">${esc(miss.join(' and '))} could not be reached at the last check.</p>`:''}
-  <p class="muted" style="font-size:12.5px;line-height:1.5">War and forex headlines from BBC and CNN, checked every 30 minutes. AI picks the stories and the likely direction from the headlines only, so read the article and check your chart. Not financial advice.</p>`;
+  <p class="muted" style="font-size:12.5px;line-height:1.5">War and forex headlines from BBC News, checked every 30 minutes. AI picks the stories and the likely direction from the headlines only, so read the article and check your chart. Not financial advice.</p>`;
 }
 document.addEventListener('click',e=>{const f=e.target.closest('[data-mnf]');if(f){mnF=f.dataset.mnf;mnPaint()}else if(e.target.closest('[data-mnr]')){mnErr='';mnPaint();fetchNews()}});
 function vNwEv(){
