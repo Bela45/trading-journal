@@ -8,7 +8,7 @@ Receives TradingView alerts through the private link from **Settings → Connect
   for the last 5 trading days. Only the owner's link may send it, because everyone's scans use the same values.
 
 Spot forex has no central volume. For forex and US30 the indicator uses OANDA tick volume (how often the price changed). For
-gold it uses COMEX futures volume. If no message came in the last 3 trading hours, `chart-analyst` works the POC out from
+gold and Dow futures (`DOWFUT`, used by Marcus's US30 scan) it uses futures volume. If no message came in the last 3 trading hours, `chart-analyst` works the POC out from
 Yahoo candles, and the site says so.
 
 ## Setup

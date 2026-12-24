@@ -1,8 +1,8 @@
 //@version=6
 // Trading journal: point of control (POC) for 28 forex pairs, gold and US30.
 // The POC is the price where the most volume traded. Volume is read from 15-minute candles and spread over each candle's range.
-// Forex and US30 use OANDA tick volume (the number of price changes), because spot forex has no central volume. Gold uses
-// COMEX futures volume, on the same futures contract the site takes its gold price from.
+// Forex and US30 use OANDA tick volume (the number of price changes), because spot forex has no central volume. Gold and
+// DOWFUT (Dow futures) use real futures volume, on the futures the site takes those prices from.
 // Once per closed candle it sends all values in one alert() message, which the tv-webhook function saves for the scans.
 // Use it on an OANDA:EURUSD 1-hour chart, with one alert on "Any alert() function call" and your journal's webhook link.
 indicator("Journal POC", overlay = true)
@@ -92,6 +92,7 @@ f_row(string name, float d, float w, float c, string fmt) =>
 [d_CHFJPY, w_CHFJPY, c_CHFJPY] = request.security("OANDA:CHFJPY", "15", f_data(), ignore_invalid_symbol = true)
 [d_XAUUSD, w_XAUUSD, c_XAUUSD] = request.security("COMEX:GC1!", "15", f_data(), ignore_invalid_symbol = true)
 [d_US30, w_US30, c_US30] = request.security("OANDA:US30USD", "15", f_data(), ignore_invalid_symbol = true)
+[d_DOWFUT, w_DOWFUT, c_DOWFUT] = request.security("CBOT_MINI:YM1!", "15", f_data(), ignore_invalid_symbol = true)
 
 if barstate.isconfirmed and barstate.isrealtime
     string p = ""
@@ -125,6 +126,7 @@ if barstate.isconfirmed and barstate.isrealtime
     p += f_row("CHFJPY", d_CHFJPY, w_CHFJPY, c_CHFJPY, "#.###")
     p += f_row("XAUUSD", d_XAUUSD, w_XAUUSD, c_XAUUSD, "#.##")
     p += f_row("US30", d_US30, w_US30, c_US30, "#.##")
+    p += f_row("DOWFUT", d_DOWFUT, w_DOWFUT, c_DOWFUT, "#.##")
     if p != ""
         alert("{\"type\":\"poc\",\"p\":{" + str.substring(p, 1) + "}}", alert.freq_once_per_bar_close)
 
@@ -136,8 +138,9 @@ plot(d_XAUUSD, "Gold yesterday", display = display.data_window)
 plot(w_XAUUSD, "Gold 5 days", display = display.data_window)
 plot(d_US30, "US30 yesterday", display = display.data_window)
 plot(w_US30, "US30 5 days", display = display.data_window)
-// Shows 30 when every market has its POC
+plot(w_DOWFUT, "Dow futures 5 days", display = display.data_window)
+// Shows 31 when every market has its POC
 int ready = 0
-for x in array.from(w_EURUSD, w_GBPUSD, w_USDJPY, w_USDCHF, w_AUDUSD, w_USDCAD, w_NZDUSD, w_EURGBP, w_EURJPY, w_EURCHF, w_EURAUD, w_EURCAD, w_EURNZD, w_GBPJPY, w_GBPCHF, w_GBPAUD, w_GBPCAD, w_GBPNZD, w_AUDJPY, w_AUDCHF, w_AUDCAD, w_AUDNZD, w_NZDJPY, w_NZDCHF, w_NZDCAD, w_CADJPY, w_CADCHF, w_CHFJPY, w_XAUUSD, w_US30)
+for x in array.from(w_EURUSD, w_GBPUSD, w_USDJPY, w_USDCHF, w_AUDUSD, w_USDCAD, w_NZDUSD, w_EURGBP, w_EURJPY, w_EURCHF, w_EURAUD, w_EURCAD, w_EURNZD, w_GBPJPY, w_GBPCHF, w_GBPAUD, w_GBPCAD, w_GBPNZD, w_AUDJPY, w_AUDCHF, w_AUDCAD, w_AUDNZD, w_NZDJPY, w_NZDCHF, w_NZDCAD, w_CADJPY, w_CADCHF, w_CHFJPY, w_XAUUSD, w_US30, w_DOWFUT)
     ready += na(x) ? 0 : 1
 plot(ready, "Markets ready", display = display.data_window)

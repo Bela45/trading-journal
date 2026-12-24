@@ -53,18 +53,19 @@ function cleanUs30(u: any) {
     vix_level: num(u.vixLevel), cot, last_bar: short(u.lastBar, 30) || null, updated_at: short(u.updated_at, 30) || null,
   };
 }
-// The point of control comes from the chart scan (chart-analyst, no Claude call), so Adrian and Marcus use the same value.
+// The point of control comes from chart-analyst (no Claude call). Marcus's US30 scan uses Dow futures, so this asks for the
+// value of the Dow index, which is the price this terminal shows.
 // It is extra information: without it the check still runs.
 async function pointOfControl(auth: string | null, price: number) {
   try {
     const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/chart-analyst", {
       method: "POST", headers: { "Content-Type": "application/json", authorization: auth || "" },
-      body: JSON.stringify({ symbol: "US30", rules_only: true }), signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({ symbol: "US30", poc_index: true }), signal: AbortSignal.timeout(12000),
     });
     if (!r.ok) throw new Error("scan " + r.status);
     const s = await r.json();
     // The two prices are read minutes apart. A big gap means they are not the same market.
-    return s.poc && Math.abs(s.price / price - 1) < 0.02 ? s.poc : null;
+    return s.poc && Math.abs(s.price / price - 1) < 0.005 ? s.poc : null;
   } catch (e) { console.error("point of control:", String((e as Error)?.message || e).slice(0, 100)); return null; }
 }
 type Us30 = NonNullable<ReturnType<typeof cleanUs30>>;
