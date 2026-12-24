@@ -632,17 +632,17 @@ button.big{border-radius:14px}
 .svm svg{display:block;width:210px;max-width:100%;height:auto;flex:none;overflow:visible}
 .svm path{fill:none;stroke-width:11}.svm .zl{stroke:var(--loss)}.svm .zn{stroke:var(--acc)}.svm .zu{stroke:var(--win)}.svm path:not(.on){opacity:.2}
 .svm .nd{fill:var(--ink);transform:rotate(var(--a,0deg));transform-origin:100px 100px}.svm .hb{fill:var(--card);stroke:var(--ink);stroke-width:3}
-.svk{font-size:13px;color:var(--mute)}.svw{font-size:36px;font-weight:800;line-height:1.1;letter-spacing:-.03em;color:var(--c);margin:3px 0 5px}.svw i{font-style:normal;font-size:.62em;vertical-align:.14em;margin-right:8px}
+.svk{font-size:13px;color:var(--mute)}.svw{font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.03em;color:var(--c);margin:3px 0 5px}.svw i{font-style:normal;font-size:.62em;vertical-align:.14em;margin-right:8px}
 .svs{font-size:14px;line-height:1.45;text-wrap:balance}.svn{text-wrap:balance;font-size:12.5px;color:var(--mute);line-height:1.45;margin-top:4px;font-variant-numeric:tabular-nums}
-.svn span{white-space:nowrap}
+.svb{padding:0 14px 12px}.svb .rpb{margin:0 0 6px}.svb p{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:var(--mute);text-align:center}
 .svt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}.svt div{padding:9px 4px 10px;text-align:center}.svt div+div{border-left:1px solid var(--line)}.svt small{display:block;font-size:12px;color:var(--mute)}.svt b{font-size:14px;white-space:nowrap}
 .svc{border-top:1px solid var(--line);padding:9px 14px;font-size:12.5px;line-height:1.45;color:var(--mute)}
-@container (max-width:300px){.svt b{font-size:12px}.svt div{padding-left:1px;padding-right:1px}}
+@container (max-width:300px){.svw{font-size:27px}.svt b{font-size:12px}.svt div{padding-left:1px;padding-right:1px}}
 @container (min-width:460px){.svm{flex-direction:row;text-align:left;gap:26px;padding:10px 22px 18px}.svw{font-size:42px}}
 .sv.go .nd{animation:svN 1.15s cubic-bezier(.3,1.35,.5,1) both}.sv.go .svm path.on{animation:svD .5s ease-out both}
-.sv.go .svw{animation:svW .55s cubic-bezier(.2,.8,.2,1) both}.sv.go .svs,.sv.go .svn,.sv.go .svt b,.sv.go .svc{animation:svF .4s ease-out both}
+.sv.go .svw{animation:svW .55s cubic-bezier(.2,.8,.2,1) both}.sv.go .svs,.sv.go .svn,.sv.go .svb,.sv.go .svt b,.sv.go .svc{animation:svF .4s ease-out both}
 .sv.go *{animation-delay:calc(var(--d,0ms) - var(--e,0ms))!important}
-.sv.go path.on{--d:750ms}.sv.go .svw{--d:800ms}.sv.go .svs{--d:1050ms}.sv.go .svn{--d:1150ms}.sv.go .svt b{--d:calc(1200ms + var(--i)*110ms)}.sv.go .svc{--d:1650ms}
+.sv.go path.on{--d:750ms}.sv.go .svw{--d:800ms}.sv.go .svs{--d:1050ms}.sv.go .svn,.sv.go .svb{--d:1150ms}.sv.go .svt b{--d:calc(1200ms + var(--i)*110ms)}.sv.go .svc{--d:1650ms}
 .sv.scan .nd{animation:svS 1.5s ease-in-out infinite alternate}.sv.scan .svt b{color:var(--mute);animation:svP 1.2s ease-in-out calc(var(--i)*160ms) infinite alternate}.sv.scan .svw{color:var(--ink);font-size:24px;letter-spacing:-.02em}
 @keyframes svN{from{transform:rotate(0deg)}}@keyframes svD{from{opacity:.2}}@keyframes svW{from{opacity:0;transform:translateY(12px);clip-path:inset(0 100% 0 0)}}@keyframes svF{from{opacity:0;transform:translateY(5px)}}
 @keyframes svS{from{transform:rotate(-62deg)}to{transform:rotate(62deg)}}@keyframes svP{from{opacity:.3}}
@@ -1756,7 +1756,7 @@ function anaText(r){
   const f=n=>typeof n==='number'?n.toLocaleString('en',{useGrouping:false,maximumFractionDigits:r.kind==='fx'?(r.symbol.endsWith('JPY')?3:5):2}):'-';
   const tr=r.trend||{},pl=r.plan||{},ai=r.ai||{},T=x=>({bull:'up',bear:'down'}[(x||{}).t]||'flat');
   const lv=a=>(a||[]).map(x=>f(x.p)+' ('+x.strength+(x.major?', key':'')+')').join(', ')||'none close';
-  let t='Chart analysis: '+(r.name||r.symbol)+'\nPrice '+f(r.price)+' - bias '+r.bias+'\nDaily '+T(tr.daily)+', 4H '+T(tr.h4)+', 1H '+T(tr.h1)+'\n'+((r.cot||{}).text||'')+'\nResistance: '+lv([...(r.resistances||[])].reverse())+'\nSupport: '+lv(r.supports)+(r.poc?'\nPoint of control: 5 days '+f(r.poc.week)+', yesterday '+f(r.poc.day)+' ('+pocFrom(r.poc)+')':'');
+  let t='Chart analysis: '+(r.name||r.symbol)+'\nPrice '+f(r.price)+' - bias '+r.bias+' (signals lean '+svPct(r)+'% bullish, '+(100-svPct(r))+'% bearish; not a win chance)\nDaily '+T(tr.daily)+', 4H '+T(tr.h4)+', 1H '+T(tr.h1)+'\n'+((r.cot||{}).text||'')+'\nResistance: '+lv([...(r.resistances||[])].reverse())+'\nSupport: '+lv(r.supports)+(r.poc?'\nPoint of control: 5 days '+f(r.poc.week)+', yesterday '+f(r.poc.day)+' ('+pocFrom(r.poc)+')':'');
   if((pl.action||'Wait')==='Wait')t+='\nPlan: wait. '+(pl.status||'');
   else t+='\nPlan: '+pl.action+' - entry '+f(pl.entry)+', stop '+f(pl.stop)+', target 1 '+f(pl.target1)+' ('+pl.rr1+':1), target 2 '+f(pl.target2)+'. '+(pl.status||'')+'\nCandle: '+((pl.candle||[]).length?pl.candle.join(', '):'not yet');
   if(ai.summary)t+='\nMarcus: '+ai.summary+(ai.recommendation?'\nRecommendation: '+ai.recommendation:'');
@@ -1799,20 +1799,26 @@ async function anaAsk(q){
 }
 document.addEventListener('input',e=>{if(e.target.id==='ana_q')anaChat(anaSym()).draft=e.target.value});
 document.addEventListener('keydown',e=>{if(e.target.id==='ana_q'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();anaAsk()}});
-// The sentiment reveal at the top of a scan. The dial shows the trend score that sets the bias in the chart-analyst Edge Function:
-// daily trend 40%, 4H trend 60%, and bullish or bearish from 40 on.
+// The sentiment reveal at the top of a scan. The word is the bias from the chart-analyst Edge Function.
 let anaRv={}; // per market: when its reveal started, or 0 when it waits to be shown
 const SVMS=2200;
+// How far the signals lean, as a percent bullish: 4H 44, daily 42, 1H 7 and COT 7 points. Flat or missing counts half each way.
+// With these weights a bullish scan is always 64% or more and a sideways one 42 to 58%, so the percent never contradicts the word.
+function svPct(r){
+  const tr=r.trend||{},v=t=>({bull:1,bear:-1})[t]||0;
+  const n=44*v((tr.h4||{}).t)+42*v((tr.daily||{}).t)+7*v((tr.h1||{}).t)+7*v((r.cot||{}).dir),lead=Math.round(50+Math.abs(n)/2);
+  return n<0?100-lead:lead;
+}
 function svDial(on,deg){
-  return `<svg viewBox="0 0 200 112" ${on?`role="img" aria-label="Sentiment dial: ${on}"`:'aria-hidden="true"'}><path class="zl ${on==='bearish'?'on':''}" d="M18 100A82 82 0 0 1 49.7 35.2"/><path class="zn ${on==='sideways'?'on':''}" d="M53.9 32.2A82 82 0 0 1 146.1 32.2"/><path class="zu ${on==='bullish'?'on':''}" d="M150.3 35.2A82 82 0 0 1 182 100"/><polygon class="nd" style="--a:${deg}deg" points="96.5,100 100,32 103.5,100"/><circle class="hb" cx="100" cy="100" r="6.5"/></svg>`;
+  return `<svg viewBox="0 0 200 112" ${on?`role="img" aria-label="Sentiment dial: ${on}"`:'aria-hidden="true"'}><path class="zl ${on==='bearish'?'on':''}" d="M18 100A82 82 0 0 1 72.6 22.7"/><path class="zn ${on==='sideways'?'on':''}" d="M76.7 21.4A82 82 0 0 1 123.3 21.4"/><path class="zu ${on==='bullish'?'on':''}" d="M127.4 22.7A82 82 0 0 1 182 100"/><polygon class="nd" style="--a:${deg}deg" points="96.5,100 100,32 103.5,100"/><circle class="hb" cx="100" cy="100" r="6.5"/></svg>`;
 }
 function svScan(sym){
   return `<div class="sv scan" role="status"><div class="svh"><b>${esc((LV.find(x=>x[0]===sym)||[])[2]||sym)}</b></div><div class="svm">${svDial('',0)}<div><div class="svw">Reading the chart…</div><div class="svs muted">Checking the trends, support and resistance.</div></div></div>
     <div class="svt">${['Daily','4H','1H','COT'].map((n,i)=>`<div style="--i:${i}"><small>${n}</small><b>···</b></div>`).join('')}</div></div>`;
 }
 function svHtml(r,sym,fmt){
-  const tr=r.trend||{},t=k=>(tr[k]||{}).t||'flat',V={bull:1,bear:-1},d=t('daily'),h=t('h4'),cot=(r.cot||{}).dir;
-  const bias=['bullish','bearish'].includes(r.bias)?r.bias:'sideways',score=40*(V[d]||0)+60*(V[h]||0),want=bias.slice(0,4);
+  const tr=r.trend||{},t=k=>(tr[k]||{}).t||'flat',d=t('daily'),h=t('h4'),cot=(r.cot||{}).dir;
+  const bias=['bullish','bearish'].includes(r.bias)?r.bias:'sideways',up=svPct(r),want=bias.slice(0,4);
   const W={bull:'up',bear:'down',flat:'flat'};
   const why=d===h?(d==='flat'?'The daily and 4H trends are both flat.':`The daily and 4H trends both point ${W[d]}.`):`The daily trend is ${W[d]} and the 4H trend is ${W[h]}.`;
   const sig=[['Daily',d],['4H',h],['1H',t('h1')],['COT',cot]],known=sig.filter(x=>x[1]),agree=known.filter(x=>x[1]===want).length;
@@ -1820,8 +1826,9 @@ function svHtml(r,sym,fmt){
   if(anaRv[sym]===0)anaRv[sym]=Date.now();
   const el=Date.now()-(anaRv[sym]||0),go=el<SVMS; // a repaint during the reveal carries on from the same moment
   return `<div class="sv ${bias}${go?' go':''}" ${go?`style="--e:${el}ms"`:''}><div class="svh"><b>${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
-    <div class="svm">${svDial(bias,score*.9)}<div><div class="svk">Marcus’s sentiment</div><div class="svw"><i aria-hidden="true">${bias==='bullish'?'▲':bias==='bearish'?'▼':'◆'}</i>${bias[0].toUpperCase()+bias.slice(1)}</div><div class="svs">${why}</div>
-     <div class="svn"><span>Trend score ${score>0?'+':score<0?'−':''}${Math.abs(score)} of 100${bias==='sideways'?'</span>':`,</span> <span>${agree} of ${known.length} signals agree</span>`}</div></div></div>
+    <div class="svm">${svDial(bias,(up-50)*1.8)}<div><div class="svk">Marcus’s sentiment</div><div class="svw"><i aria-hidden="true">${bias==='bullish'?'▲':bias==='bearish'?'▼':'◆'}</i>${bias==='sideways'?'Sideways':(bias==='bullish'?up:100-up)+'% '+bias}</div><div class="svs">${why}</div>
+     ${bias==='sideways'?'':`<div class="svn">${agree} of ${known.length} signals agree</div>`}</div></div>
+    <div class="svb"><div class="rpb" aria-hidden="true"><i style="width:${up}%"></i><i style="width:${100-up}%"></i></div><div class="rpl"><span>Bullish ${up}%</span><span>Bearish ${100-up}%</span></div><p>How strongly the signals lean, not your chance of winning.</p></div>
     <div class="svt">${sig.map(cell).join('')}</div>${(r.cot||{}).text?`<div class="svc">${esc(r.cot.text)}</div>`:''}</div>`;
 }
 function anaHtml(sym){
