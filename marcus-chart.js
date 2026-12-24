@@ -121,6 +121,7 @@
     };
   }
 
+  const big = (x) => x.major || x.strength === "Major";
   // Lines from the scan. Prices that are the same share one line, so their labels do not cover each other.
   // The level decides how a shared line looks: a target at a resistance is still drawn as a resistance.
   function scanLines(scan, C, narrow) {
@@ -133,10 +134,10 @@
       add(pl.entry, pl.action + " entry", C.plan, 0, 2); add(pl.stop, "Stop", C.down, 2, 2);
       add(pl.target1, "Target 1", C.up, 2, 2); add(pl.target2, "Target 2", C.up, 2, 1);
     }
-    // The strongest level on each side gets the thick line. A phone has no room for the names of the weaker ones.
+    // Major levels, and the strongest one on each side, get the thick line. A phone has no room for the names of the weaker ones.
     const name = (x, side) => (x.strength === "Major" ? "Major " + side : x.major ? "Key " + side : narrow ? "" : side[0].toUpperCase() + side.slice(1));
-    (scan.resistances || []).forEach((x) => add(x.p, name(x, "resistance"), C.down, 0, x.major ? 3 : 1));
-    (scan.supports || []).forEach((x) => add(x.p, name(x, "support"), C.up, 0, x.major ? 3 : 1));
+    (scan.resistances || []).forEach((x) => add(x.p, name(x, "resistance"), C.down, 0, big(x) ? 3 : 1));
+    (scan.supports || []).forEach((x) => add(x.p, name(x, "support"), C.up, 0, big(x) ? 3 : 1));
     if (scan.poc) add(scan.poc.week, "Point of control", C.poc, 1, 1);
     return [...m.values()];
   }
@@ -214,8 +215,8 @@
 
     const lines = o.scan ? scanLines(o.scan, C, el.clientWidth < 600) : [];
     lines.forEach((x) => candles.createPriceLine({ ...x, axisLabelVisible: true }));
-    // Keep the plan and the strongest levels in view, unless they are so far away that the candles would become tiny.
-    const pl = (o.scan && o.scan.plan) || {}, plan = [pl.entry, pl.stop, pl.target1, ...["resistances", "supports"].flatMap((k) => ((o.scan && o.scan[k]) || []).filter((x) => x.major).map((x) => x.p))].filter((x) => typeof x === "number");
+    // Keep the plan and the major levels in view, unless they are so far away that the candles would become tiny.
+    const pl = (o.scan && o.scan.plan) || {}, plan = [pl.entry, pl.stop, pl.target1, ...["resistances", "supports"].flatMap((k) => ((o.scan && o.scan[k]) || []).filter(big).map((x) => x.p))].filter((x) => typeof x === "number");
     if (plan.length) candles.applyOptions({ autoscaleInfoProvider: (base) => {
       const r = base(); if (!r || !r.priceRange) return r;
       const { minValue: lo, maxValue: hi } = r.priceRange, near = plan.filter((p) => p > lo - (hi - lo) && p < hi + (hi - lo));
