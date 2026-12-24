@@ -488,6 +488,7 @@ details *{box-sizing:border-box}
 .indg{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:8px 0}.ick{display:flex;gap:8px;align-items:center;margin:0;font-size:14px;color:var(--ink)}.ick input{width:auto;min-height:0}
 .lvbox{height:440px;margin-top:8px;border-radius:10px;overflow:hidden;background:var(--bg)}
 .lvbox .tradingview-widget-container,.lvbox .tradingview-widget-container__widget{height:100%;width:100%}
+.mcl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:6px}.mcl i{display:inline-block;width:10px;height:3px;border-radius:2px;margin:0 4px 3px 6px}
 details#lvd>summary{cursor:pointer}
 .bar2{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:4px 0 8px}.bar2 i{display:block;height:100%}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -1745,7 +1746,9 @@ function liveShell(){
   <p class="muted" style="font-size:12px;margin:4px 0 0">Saved to your account, so they load on every device you sign in on.</p></details>
   <label class="ick" style="margin:8px 0 0"><input type="checkbox" id="lv_draw" ${c.draw!==false?'checked':''}> Drawing tools (trend lines, support and resistance, boxes, Fibonacci)</label>
   <div class="row" style="margin-top:8px"><button class="p" data-ana="1" id="ana_btn">🔍 Analyst: scan this chart</button></div><div id="anaBox">${anaHtml(cur)}</div><div id="maBox">${maListHtml()}</div>
-  <div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div><p class="muted" style="font-size:12px;margin:4px 0 0">Your drawings stay while this chart is open. Changing the pair or timeframe starts a clean chart, so take a snapshot (camera icon) first if you want to keep it. To keep drawings for good, use your own TradingView layout.</p></details></div>`;
+  <div class="rsb" role="group" aria-label="Chart" id="lvv" style="margin-top:8px"><button type="button" data-lvv="tv">Live chart</button><button type="button" data-lvv="mc">🔍 Marcus’s chart</button></div>
+  <div id="mcwrap" hidden><div class="links" style="margin-top:8px"><label class="ick"><input type="checkbox" data-mco="lev" ${c.lev!==false?'checked':''}> Support, resistance and plan</label><label class="ick"><input type="checkbox" data-mco="fib" ${c.fib!==false?'checked':''}> Fibonacci levels</label></div><div id="mcbox" style="margin-top:8px;min-height:340px"></div><div id="mcleg" class="mcl"></div><div id="mcnote" class="muted" style="font-size:12px;margin-top:6px" role="status"></div></div>
+  <div id="tvwrap"><div id="lvbox" class="lvbox"></div><div class="muted" id="lvnote" style="font-size:12px;margin-top:6px"></div><p class="muted" style="font-size:12px;margin:4px 0 0">Your drawings stay while this chart is open. Changing the pair or timeframe starts a clean chart, so take a snapshot (camera icon) first if you want to keep it. To keep drawings for good, use your own TradingView layout.</p></div></details></div>`;
 }
 
 // Chart analyst (Marcus Hale): scans the selected chart for major support and resistance and gives a plan (chart-analyst Edge Function).
@@ -1788,8 +1791,9 @@ async function anaAsk(q){
   if(!user){openLogin('Sign in to ask Marcus.');return}
   const history=c.m.slice(-12);
   c.m.push({role:'user',content:q});if(fromBox)c.draft='';c.busy=true;c.err='';anaPaint(true);
+  const ind=mcText(sym);
   // The latest scan goes with every question, so answers use its levels even after a new scan. desk-agent reads up to 4000 characters.
-  const text='My latest scan of this chart:\n'+anaText(r).slice(0,2800)+'\n\nMy question about it: '+q;
+  const text='My latest scan of this chart:\n'+anaText(r).slice(0,2800-ind.length)+ind+'\n\nMy question about it: '+q;
   try{
     const x=await api('/functions/v1/desk-agent',{method:'POST',body:JSON.stringify({text,history,date:nToday(),tz:S.tz})},true);
     if(!x||!x.reply)throw new Error('Marcus gave no answer. Try again.');
@@ -2011,13 +2015,77 @@ async function runAna(fresh){
   const r=ana[sym];if(!fresh&&r&&Date.now()-Date.parse(r.checked_at)<5*60*1000){anaRv[sym]=0;anaPaint();return}
   if(anaBusy)return;anaBusy=sym;anaErr='';anaPaint();
   try{const x=await api('/functions/v1/chart-analyst',{method:'POST',body:JSON.stringify({symbol:sym,fresh:!!fresh})},true);
-    if(!x||!x.plan)throw new Error('Marcus (chart analyst) is unavailable right now.');ana[sym]=x;anaRv[sym]=0}
+    if(!x||!x.plan)throw new Error('Marcus (chart analyst) is unavailable right now.');ana[sym]=x;anaRv[sym]=0;mcView='mc'}
   catch(x){anaErr=isNet(x)?'Cannot reach the analyst. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Marcus (chart analyst) is unavailable right now.')}
-  anaBusy='';anaPaint();
+  anaBusy='';anaPaint();loadLive();
 }
+// Marcus's chart: the ticked indicators, plus the levels and plan of his last scan (marcus-chart.js). TradingView's own
+// chart cannot be drawn on from this page, so this one is separate. A scan opens it; the choice made by hand is saved.
+let mcView='',mcData={},mcRules={},mcBusy='',mcErr='',mcKey='',mcLib=null,mcInd=null,mcDown=false;
+// Before the first scan the levels come from the same fixed rules, without Marcus's written read.
+const mcScan=sym=>ana[sym]||mcRules[sym];
+const mcOn=()=>(mcView||(S.lv||{}).view)==='mc';
+function mcLoadLib(){
+  const add=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('The chart could not load. Check your connection.'))};document.head.appendChild(s)});
+  return mcLib=mcLib||add('lightweight-charts.js').then(()=>add('marcus-chart.js')).catch(e=>{mcLib=null;throw e});
+}
+async function mcLevels(sym){
+  const o=mcRules[sym];if(ana[sym]||(o&&Date.now()-Date.parse(o.checked_at)<5*60*1000))return;
+  try{const x=await api('/functions/v1/chart-analyst',{method:'POST',body:JSON.stringify({symbol:sym,rules_only:true})},true);if(x&&x.plan)mcRules[sym]=x}catch(e){}
+}
+async function mcFetch(sym,iv){
+  const id=sym+'|'+iv;if(mcBusy===id)return;
+  mcBusy=id;mcErr='';
+  try{
+    const [x]=await Promise.all([api('/functions/v1/chart-analyst',{method:'POST',body:JSON.stringify({symbol:sym,candles:iv,source:(mcScan(sym)||{}).source})},true),mcLoadLib(),mcLevels(sym)]);
+    if(!x||!(x.bars||[]).length)throw new Error('Marcus’s chart is not available right now.');
+    mcData[id]={...x,at:Date.now()};
+  }catch(x){if(mcBusy===id)mcErr=isNet(x)?'Cannot reach the price server. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Marcus’s chart is not available right now.')}
+  if(mcBusy===id)mcBusy='';
+  loadLive();
+}
+function mcPaint(){
+  const c=S.lv||{},sym=$('#lv_cur').value,iv=$('#lv_iv').value,id=sym+'|'+iv,d=mcData[id],box=$('#mcbox'),leg=$('#mcleg'),n=$('#mcnote');
+  if(!user){n.textContent='Sign in to see Marcus’s chart.';return}
+  if((!d||Date.now()-d.at>60000)&&!mcErr)mcFetch(sym,iv);
+  if(!d){
+    if(window.MarcusChart)MarcusChart.clear();
+    mcKey='';mcInd=null;leg.innerHTML='';box.style.height='';n.innerHTML=mcErr?`<span class="loss">${esc(mcErr)}</span> <button type="button" data-mcr="1">Try again</button>`:'Marcus is drawing the chart…';return;
+  }
+  const r=c.lev!==false?mcScan(sym):null,fib=c.fib!==false,st=c.st||[],sm=lens(c.sma),em=lens(c.ema),dark=themeNow()==='dark',key=JSON.stringify([id,d.at,dark,S.tz,st,sm,em,fib,r&&r.checked_at]);
+  // A new minute of prices waits while the chart is being dragged.
+  if(!mcDown&&(mcKey!==key||!box.firstChild)){
+    mcKey=key;
+    const items=MarcusChart.draw(box,{bars:d.bars,secs:d.secs,digits:d.digits,st,sma:sm,ema:em,fib,scan:r,dark,tz:S.tz||'UTC',key:id});
+    mcInd={sym,iv,items};
+    leg.innerHTML=items.map(x=>`<span><b>${esc(x.name)}</b>${x.parts.map(p=>`<i style="background:${p.color}"></i>${p.label?`<span class="muted">${esc(p.label)}</span> `:''}${p.value===null?'<span class="muted">not enough candles</span>':esc(p.value)}`).join('')}</span>`).join('');
+  }
+  n.innerHTML=(mcErr?`<span class="loss">${esc(mcErr)}</span> <button type="button" data-mcr="1">Try again</button> `:'')+
+    (indCount(c)?'':'Tick indicators above and Marcus draws them here. ')+
+    (fib?'Fibonacci is measured on the highest and lowest price of the last 100 candles. ':'')+
+    (r?'Support, resistance and plan are from '+new Date(r.checked_at).toLocaleTimeString('en-GB',{...(S.tz?{timeZone:S.tz}:{}),hour:'2-digit',minute:'2-digit'})+'. ':'')+
+    'Prices from Yahoo ('+esc(d.source)+'), updated every minute. They can differ a little from TradingView and your broker.';
+}
+// The drawn indicators go to Marcus with a question, so he can talk about them.
+function mcText(sym){
+  if(!mcOn()||!mcInd||mcInd.sym!==sym||!mcInd.items.length)return '';
+  return ('\nIndicators on my '+(LVI.find(x=>x[0]===mcInd.iv)||[,''])[1]+' chart: '+mcInd.items.map(x=>x.name+' '+x.parts.map(p=>(p.label?p.label+' ':'')+(p.value===null?'n/a':p.value)).join(', ')).join('; ')).slice(0,700);
+}
+document.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('#mcbox'))mcDown=true});
+['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>{mcDown=false}));
+document.addEventListener('click',e=>{
+  const v=e.target.closest&&e.target.closest('[data-lvv]');
+  if(v){mcView='';mcErr='';S.lv={...(S.lv||{}),view:v.dataset.lvv};save();loadLive()}
+  else if(e.target.closest&&e.target.closest('[data-mcr]')){mcErr='';loadLive()}
+});
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.mco;if(k){S.lv={...(S.lv||{}),[k]:e.target.checked};save();loadLive()}});
+setInterval(()=>{if(!document.hidden&&tab==='ch'&&mcOn()&&user){mcErr='';loadLive()}},60000);
 function themeNow(){const r=document.documentElement;return r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light'}
 function loadLive(){
   const dt=$('#lvd');if(!dt||!dt.open)return;
+  const m=mcOn();$('#mcwrap').hidden=!m;$('#tvwrap').hidden=m;
+  document.querySelectorAll('[data-lvv]').forEach(b=>{const on=(b.dataset.lvv==='mc')===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  if(m){mcPaint();return}
   const cur=$('#lv_cur').value,iv=$('#lv_iv').value,sym=(LV.find(x=>x[0]===cur)||LV[0])[1],th=themeNow(),stu=studiesFor(S.lv||{}),dr=(S.lv||{}).draw!==false,key=[sym,iv,th,S.tz,dr,JSON.stringify(stu)].join('|'),box=$('#lvbox');
   if(box.dataset.key===key)return;
   box.dataset.key=key;box.innerHTML='';
@@ -2035,7 +2103,7 @@ document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='lvd'){S.lv={.
 function indUi(){const n=indCount(S.lv),e=$('#lvis');if(e)e.textContent='Indicators'+(n?` (${n} saved)`:'')}
 document.addEventListener('change',e=>{
   const t=e.target,id=t.id;
-  if(id==='lv_cur'||id==='lv_iv'){S.lv={...(S.lv||{}),cur:$('#lv_cur').value,iv:$('#lv_iv').value,open:true};save();loadLive();if(id==='lv_cur'){anaErr='';anaPaint()}return}
+  if(id==='lv_cur'||id==='lv_iv'){S.lv={...(S.lv||{}),cur:$('#lv_cur').value,iv:$('#lv_iv').value,open:true};save();mcErr='';loadLive();if(id==='lv_cur'){anaErr='';anaPaint()}return}
   if(id==='lv_draw'){S.lv={...(S.lv||{}),draw:t.checked};save();loadLive();return}
   if(t.dataset&&t.dataset.ind!==undefined){S.lv={...(S.lv||{}),st:[...document.querySelectorAll('[data-ind]')].filter(x=>x.checked).map(x=>x.dataset.ind)};save();indUi();loadLive();return}
   if(id==='lv_sma'||id==='lv_ema'){const a=lens($('#lv_sma').value),b=lens($('#lv_ema').value);$('#lv_sma').value=a.join(', ');$('#lv_ema').value=b.join(', ');S.lv={...(S.lv||{}),sma:a.join(', '),ema:b.join(', ')};save();indUi();loadLive()}
