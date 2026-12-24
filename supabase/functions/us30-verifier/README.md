@@ -13,6 +13,9 @@ the same conditions as the gold check, with the VIX in place of the dollar:
 It gives a verdict (Confirmed, Developing, Not confirmed, Chart against the idea), a short note per condition, what to
 watch for, the price that would make the idea wrong, and warnings.
 
+It also shows the **point of control** (the price with the most traded volume) from `chart-analyst`, with a note on what it means for the
+idea. It is extra information and does not change the verdict.
+
 **When it runs:** by itself when the US30 picture changes, at most every 15 minutes, and at least every 2 hours while the
 Charts tab is open and the US market is open. **Re-check** runs it now. The last result is kept in the browser.
 

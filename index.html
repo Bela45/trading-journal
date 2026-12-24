@@ -1533,6 +1533,7 @@ function adrianCard(o){
   const rows=r.action?C.map(([k,l])=>{const c=r[k]||{};return `<div class="row" style="font-size:13px;align-items:flex-start"><span class="${c.ok?'win':'muted'}" style="white-space:nowrap">${c.ok?'✓':'·'} ${l}</span><span class="muted" style="text-align:right;max-width:68%">${esc(c.note||'')}</span></div>`}).join(''):'';
   return head+`<div class="row" style="margin-top:4px"><b class="${r.action==='Buy'?'win':r.action==='Sell'?'loss':''}">${r.action?esc(r.action)+' '+o.name:o.name[0].toUpperCase()+o.name.slice(1)}${r.source==='chart'?' <small class="muted">(from the chart, COT is neutral)</small>':''}</b><b class="${vc}" style="font-size:13px">${esc(vl)}</b></div>
   <p style="font-size:13px;margin:4px 0">${esc(r.summary||'')}</p>${rows}
+  ${r.poc?`<div class="row" style="font-size:13px;align-items:flex-start;margin-top:4px"><span class="muted" style="white-space:nowrap">Point of control</span><span style="text-align:right;max-width:68%"><b>${esc(String(r.poc.week))}</b> <span class="muted">5 days</span> · <b>${esc(String(r.poc.day))}</b> <span class="muted">yesterday. ${esc(r.poc_note||'')} (${esc(pocFrom(r.poc))})</span></span></div>`:''}
   ${r.watch_for&&r.verdict!=='confirmed'?`<div style="font-size:13px;margin-top:4px"><span class="muted">Watch for:</span> ${esc(r.watch_for)}</div>`:''}
   ${r.invalid_if?`<div style="font-size:13px"><span class="muted">Wrong if:</span> ${esc(r.invalid_if)}</div>`:''}
   ${r.risk?`<div class="muted" style="font-size:12px">⚠ ${esc(r.risk)}</div>`:''}
@@ -1727,11 +1728,13 @@ function liveShell(){
 
 // Chart analyst (Marcus Hale): scans the selected chart for major support and resistance and gives a plan (chart-analyst Edge Function).
 let ana={},anaBusy='',anaErr='',anaSaved={};
+// Point of control: the price with the most traded volume. o says where the number comes from.
+const pocFrom=o=>o.source==='tradingview'?'TradingView '+o.basis:o.basis==='time at price'?'estimate from time at price, no volume data':'Yahoo '+o.basis;
 function anaText(r){
   const f=n=>typeof n==='number'?n.toLocaleString('en',{useGrouping:false,maximumFractionDigits:r.kind==='fx'?(r.symbol.endsWith('JPY')?3:5):2}):'-';
   const tr=r.trend||{},pl=r.plan||{},ai=r.ai||{},T=x=>({bull:'up',bear:'down'}[(x||{}).t]||'flat');
   const lv=a=>(a||[]).map(x=>f(x.p)+' ('+x.strength+(x.major?', key':'')+')').join(', ')||'none close';
-  let t='Chart analysis: '+(r.name||r.symbol)+'\nPrice '+f(r.price)+' - bias '+r.bias+'\nDaily '+T(tr.daily)+', 4H '+T(tr.h4)+', 1H '+T(tr.h1)+'\n'+((r.cot||{}).text||'')+'\nResistance: '+lv([...(r.resistances||[])].reverse())+'\nSupport: '+lv(r.supports);
+  let t='Chart analysis: '+(r.name||r.symbol)+'\nPrice '+f(r.price)+' - bias '+r.bias+'\nDaily '+T(tr.daily)+', 4H '+T(tr.h4)+', 1H '+T(tr.h1)+'\n'+((r.cot||{}).text||'')+'\nResistance: '+lv([...(r.resistances||[])].reverse())+'\nSupport: '+lv(r.supports)+(r.poc?'\nPoint of control: 5 days '+f(r.poc.week)+', yesterday '+f(r.poc.day)+' ('+pocFrom(r.poc)+')':'');
   if((pl.action||'Wait')==='Wait')t+='\nPlan: wait. '+(pl.status||'');
   else t+='\nPlan: '+pl.action+' - entry '+f(pl.entry)+', stop '+f(pl.stop)+', target 1 '+f(pl.target1)+' ('+pl.rr1+':1), target 2 '+f(pl.target2)+'. '+(pl.status||'')+'\nCandle: '+((pl.candle||[]).length?pl.candle.join(', '):'not yet');
   if(ai.summary)t+='\nMarcus: '+ai.summary+(ai.recommendation?'\nRecommendation: '+ai.recommendation:'');
@@ -1807,6 +1810,10 @@ function anaHtml(sym){
     <div class="muted" style="font-size:12px;margin-top:4px">Resistance (above price)</div>${lv(rr,'loss')}
     <div class="row" style="font-size:14px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);margin:4px 0"><span class="muted">Price now</span><b>${fmt(r.price)}</b></div>
     <div class="muted" style="font-size:12px">Support (below price)</div>${lv(r.supports,'win')}</div>
+   ${r.poc?`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Point of control</b>
+    <div class="row" style="font-size:14px"><span class="muted">Last 5 days</span><b>${fmt(r.poc.week)}</b></div>
+    <div class="row" style="font-size:14px"><span class="muted">Yesterday</span><b>${fmt(r.poc.day)}</b></div>
+    <div class="muted" style="font-size:12px">The price with the most trading. Price is ${r.poc.position==='at'?'at':esc(r.poc.position)} the 5-day level${pl.poc_at_level?', and it lines up with the level in the plan':''}. Source: ${esc(pocFrom(r.poc))}.</div></div>`:''}
    <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Plan</b>${plan}<div id="maSet">${maSetHtml(sym)}</div></div>${aiTxt}${anaChatHtml(sym)}
    <p class="muted" style="font-size:12px;margin:8px 0 0">Scanned ${ago}. Levels come from swing highs and lows on the daily and 4H charts, so they can differ a little from your broker's prices${r.source&&r.source!==r.symbol+'=X'?' (prices from '+esc(r.source)+')':''}. This is a review aid, not financial advice. Always use your own stop loss.</p></div>`;
 }
@@ -2025,7 +2032,8 @@ function rpSetup(x){
   ${rpBar(x.bull)}<div class="rpl"><span>Bullish ${+x.bull}%</span><span>Bearish ${100-x.bull}%</span></div>
   <div class="rpt"><div class="w"><small>Entry zone</small><b>${P(x.entry_low)} – ${P(x.entry_high)}</b></div>
   <div><small>Stop loss</small><b class="loss">${P(x.stop)}</b></div><div><small>Price at scan</small><b>${P(x.price)}</b></div>
-  <div><small>Target 1 · ${+x.rr1}R</small><b class="win">${P(x.target1)}</b></div><div><small>Target 2 · ${+x.rr2}R</small><b class="win">${P(x.target2)}</b></div></div>
+  <div><small>Target 1 · ${+x.rr1}R</small><b class="win">${P(x.target1)}</b></div><div><small>Target 2 · ${+x.rr2}R</small><b class="win">${P(x.target2)}</b></div>
+  ${x.poc?`<div class="w" style="background:none;border-top:1px solid var(--line)"><small>Point of control · 5 days / yesterday</small><b>${P(x.poc.week)} / ${P(x.poc.day)}</b><small>${esc(pocFrom(x.poc))}</small></div>`:''}</div>
   <p>${esc(x.why)}</p>${L.length?`<dl>${L.map(([a,b])=>`<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`:''}
   <div class="links"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent('FX:'+x.symbol)}" target="_blank" rel="noopener">Open chart</a></div></article>`;
 }

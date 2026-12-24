@@ -7,6 +7,7 @@ It gives you:
 
 - the **major support and resistance** levels (swing highs and lows from the daily and 4H charts, grouped; each is Major, Medium or Minor with the number of touches)
 - the **trend** on the daily, 4H and 1H charts, and the **COT bias** for that market
+- the **point of control** (the price with the most traded volume), for the last finished trading day and the last 5 trading days. It comes from TradingView through `tv-webhook`, or from Yahoo candles when TradingView has not sent it. The plan says when it lines up with the level, or stands between the entry and target 1
 - a **plan**: Buy, Sell or Wait, with the level it is based on, entry, stop, two targets, reward to risk, whether a confirming candle is in, and warnings (stretched RSI, COT against, 1H against the 4H trend)
 - **Marcus's read**: a short written summary and recommendation from Claude, based only on those numbers
 
