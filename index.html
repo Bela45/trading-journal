@@ -634,6 +634,7 @@ button.big{border-radius:14px}
 .svm .nd{fill:var(--ink);transform:rotate(var(--a,0deg));transform-origin:100px 100px}.svm .hb{fill:var(--card);stroke:var(--ink);stroke-width:3}
 .svk{font-size:13px;color:var(--mute)}.svw{font-size:36px;font-weight:800;line-height:1.1;letter-spacing:-.03em;color:var(--c);margin:3px 0 5px}.svw i{font-style:normal;font-size:.62em;vertical-align:.14em;margin-right:8px}
 .svs{font-size:14px;line-height:1.45;text-wrap:balance}.svn{text-wrap:balance;font-size:12.5px;color:var(--mute);line-height:1.45;margin-top:4px;font-variant-numeric:tabular-nums}
+.svn span{white-space:nowrap}
 .svt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}.svt div{padding:9px 4px 10px;text-align:center}.svt div+div{border-left:1px solid var(--line)}.svt small{display:block;font-size:12px;color:var(--mute)}.svt b{font-size:14px;white-space:nowrap}
 .svc{border-top:1px solid var(--line);padding:9px 14px;font-size:12.5px;line-height:1.45;color:var(--mute)}
 @container (max-width:300px){.svt b{font-size:12px}.svt div{padding-left:1px;padding-right:1px}}
@@ -1820,7 +1821,7 @@ function svHtml(r,sym,fmt){
   const el=Date.now()-(anaRv[sym]||0),go=el<SVMS; // a repaint during the reveal carries on from the same moment
   return `<div class="sv ${bias}${go?' go':''}" ${go?`style="--e:${el}ms"`:''}><div class="svh"><b>${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
     <div class="svm">${svDial(bias,score*.9)}<div><div class="svk">Marcus’s sentiment</div><div class="svw"><i aria-hidden="true">${bias==='bullish'?'▲':bias==='bearish'?'▼':'◆'}</i>${bias[0].toUpperCase()+bias.slice(1)}</div><div class="svs">${why}</div>
-     <div class="svn">Trend score ${score>0?'+':score<0?'−':''}${Math.abs(score)} of 100${bias==='sideways'?'':`, ${agree} of ${known.length} signals agree`}</div></div></div>
+     <div class="svn"><span>Trend score ${score>0?'+':score<0?'−':''}${Math.abs(score)} of 100${bias==='sideways'?'</span>':`,</span> <span>${agree} of ${known.length} signals agree</span>`}</div></div></div>
     <div class="svt">${sig.map(cell).join('')}</div>${(r.cot||{}).text?`<div class="svc">${esc(r.cot.text)}</div>`:''}</div>`;
 }
 function anaHtml(sym){
