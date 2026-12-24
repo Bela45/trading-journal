@@ -1,0 +1,146 @@
+//@version=6
+// Trading journal: point of control (POC) for 28 forex pairs, gold and US30.
+// The POC is the price where the most volume traded. Volume is read from 15-minute candles and spread over each candle's range.
+// Forex and US30 use OANDA tick volume (the number of price changes), because spot forex has no central volume. Gold and
+// DOWFUT (Dow futures) use real futures volume, on the futures the site takes those prices from.
+// Once per closed candle it sends all values in one alert() message, which the tv-webhook function saves for the scans.
+// Use it on an OANDA:EURUSD 1-hour chart, with one alert on "Any alert() function call" and your journal's webhook link.
+indicator("Journal POC", overlay = true)
+
+ROWS = 60
+
+// POC of the candles from index a (included) to b (not included)
+f_poc(array<float> hs, array<float> ls, array<float> vs, int a, int b) =>
+    float res = na
+    if b - a >= 4
+        float top = hs.get(a)
+        float bot = ls.get(a)
+        for i = a to b - 1
+            top := math.max(top, hs.get(i))
+            bot := math.min(bot, ls.get(i))
+        float step = (top - bot) / ROWS
+        if step > 0
+            array<float> rows = array.new_float(ROWS, 0.0)
+            for i = a to b - 1
+                int r1 = math.min(ROWS - 1, int((ls.get(i) - bot) / step))
+                int r2 = math.min(ROWS - 1, int((hs.get(i) - bot) / step))
+                float part = vs.get(i) / (r2 - r1 + 1)
+                for r = r1 to r2
+                    rows.set(r, rows.get(r) + part)
+            float most = rows.max()
+            if most > 0
+                res := bot + (rows.indexof(most) + 0.5) * step
+    res
+
+// [POC of the last finished trading day, POC of the last 5 trading days with today, last price]
+f_data() =>
+    var array<float> hs = array.new_float()
+    var array<float> ls = array.new_float()
+    var array<float> vs = array.new_float()
+    var array<int> days = array.new_int()
+    if timeframe.change("1D")
+        days.push(hs.size())
+        if days.size() > 5
+            days.shift()
+            int drop = days.get(0)
+            for i = 1 to drop
+                hs.shift()
+                ls.shift()
+                vs.shift()
+            for i = 0 to days.size() - 1
+                days.set(i, days.get(i) - drop)
+    hs.push(high)
+    ls.push(low)
+    vs.push(nz(volume))
+    float day = na
+    float week = na
+    if barstate.islast and days.size() == 5
+        day := f_poc(hs, ls, vs, days.get(3), days.get(4))
+        week := f_poc(hs, ls, vs, 0, hs.size())
+    [day, week, close]
+
+f_row(string name, float d, float w, float c, string fmt) =>
+    na(d) or na(w) ? "" : ",\"" + name + "\":[" + str.tostring(d, fmt) + "," + str.tostring(w, fmt) + "," + str.tostring(c, fmt) + "]"
+
+[d_EURUSD, w_EURUSD, c_EURUSD] = request.security("OANDA:EURUSD", "15", f_data(), ignore_invalid_symbol = true)
+[d_GBPUSD, w_GBPUSD, c_GBPUSD] = request.security("OANDA:GBPUSD", "15", f_data(), ignore_invalid_symbol = true)
+[d_USDJPY, w_USDJPY, c_USDJPY] = request.security("OANDA:USDJPY", "15", f_data(), ignore_invalid_symbol = true)
+[d_USDCHF, w_USDCHF, c_USDCHF] = request.security("OANDA:USDCHF", "15", f_data(), ignore_invalid_symbol = true)
+[d_AUDUSD, w_AUDUSD, c_AUDUSD] = request.security("OANDA:AUDUSD", "15", f_data(), ignore_invalid_symbol = true)
+[d_USDCAD, w_USDCAD, c_USDCAD] = request.security("OANDA:USDCAD", "15", f_data(), ignore_invalid_symbol = true)
+[d_NZDUSD, w_NZDUSD, c_NZDUSD] = request.security("OANDA:NZDUSD", "15", f_data(), ignore_invalid_symbol = true)
+[d_EURGBP, w_EURGBP, c_EURGBP] = request.security("OANDA:EURGBP", "15", f_data(), ignore_invalid_symbol = true)
+[d_EURJPY, w_EURJPY, c_EURJPY] = request.security("OANDA:EURJPY", "15", f_data(), ignore_invalid_symbol = true)
+[d_EURCHF, w_EURCHF, c_EURCHF] = request.security("OANDA:EURCHF", "15", f_data(), ignore_invalid_symbol = true)
+[d_EURAUD, w_EURAUD, c_EURAUD] = request.security("OANDA:EURAUD", "15", f_data(), ignore_invalid_symbol = true)
+[d_EURCAD, w_EURCAD, c_EURCAD] = request.security("OANDA:EURCAD", "15", f_data(), ignore_invalid_symbol = true)
+[d_EURNZD, w_EURNZD, c_EURNZD] = request.security("OANDA:EURNZD", "15", f_data(), ignore_invalid_symbol = true)
+[d_GBPJPY, w_GBPJPY, c_GBPJPY] = request.security("OANDA:GBPJPY", "15", f_data(), ignore_invalid_symbol = true)
+[d_GBPCHF, w_GBPCHF, c_GBPCHF] = request.security("OANDA:GBPCHF", "15", f_data(), ignore_invalid_symbol = true)
+[d_GBPAUD, w_GBPAUD, c_GBPAUD] = request.security("OANDA:GBPAUD", "15", f_data(), ignore_invalid_symbol = true)
+[d_GBPCAD, w_GBPCAD, c_GBPCAD] = request.security("OANDA:GBPCAD", "15", f_data(), ignore_invalid_symbol = true)
+[d_GBPNZD, w_GBPNZD, c_GBPNZD] = request.security("OANDA:GBPNZD", "15", f_data(), ignore_invalid_symbol = true)
+[d_AUDJPY, w_AUDJPY, c_AUDJPY] = request.security("OANDA:AUDJPY", "15", f_data(), ignore_invalid_symbol = true)
+[d_AUDCHF, w_AUDCHF, c_AUDCHF] = request.security("OANDA:AUDCHF", "15", f_data(), ignore_invalid_symbol = true)
+[d_AUDCAD, w_AUDCAD, c_AUDCAD] = request.security("OANDA:AUDCAD", "15", f_data(), ignore_invalid_symbol = true)
+[d_AUDNZD, w_AUDNZD, c_AUDNZD] = request.security("OANDA:AUDNZD", "15", f_data(), ignore_invalid_symbol = true)
+[d_NZDJPY, w_NZDJPY, c_NZDJPY] = request.security("OANDA:NZDJPY", "15", f_data(), ignore_invalid_symbol = true)
+[d_NZDCHF, w_NZDCHF, c_NZDCHF] = request.security("OANDA:NZDCHF", "15", f_data(), ignore_invalid_symbol = true)
+[d_NZDCAD, w_NZDCAD, c_NZDCAD] = request.security("OANDA:NZDCAD", "15", f_data(), ignore_invalid_symbol = true)
+[d_CADJPY, w_CADJPY, c_CADJPY] = request.security("OANDA:CADJPY", "15", f_data(), ignore_invalid_symbol = true)
+[d_CADCHF, w_CADCHF, c_CADCHF] = request.security("OANDA:CADCHF", "15", f_data(), ignore_invalid_symbol = true)
+[d_CHFJPY, w_CHFJPY, c_CHFJPY] = request.security("OANDA:CHFJPY", "15", f_data(), ignore_invalid_symbol = true)
+[d_XAUUSD, w_XAUUSD, c_XAUUSD] = request.security("COMEX:GC1!", "15", f_data(), ignore_invalid_symbol = true)
+[d_US30, w_US30, c_US30] = request.security("OANDA:US30USD", "15", f_data(), ignore_invalid_symbol = true)
+[d_DOWFUT, w_DOWFUT, c_DOWFUT] = request.security("CBOT_MINI:YM1!", "15", f_data(), ignore_invalid_symbol = true)
+
+if barstate.isconfirmed and barstate.isrealtime
+    string p = ""
+    p += f_row("EURUSD", d_EURUSD, w_EURUSD, c_EURUSD, "#.#####")
+    p += f_row("GBPUSD", d_GBPUSD, w_GBPUSD, c_GBPUSD, "#.#####")
+    p += f_row("USDJPY", d_USDJPY, w_USDJPY, c_USDJPY, "#.###")
+    p += f_row("USDCHF", d_USDCHF, w_USDCHF, c_USDCHF, "#.#####")
+    p += f_row("AUDUSD", d_AUDUSD, w_AUDUSD, c_AUDUSD, "#.#####")
+    p += f_row("USDCAD", d_USDCAD, w_USDCAD, c_USDCAD, "#.#####")
+    p += f_row("NZDUSD", d_NZDUSD, w_NZDUSD, c_NZDUSD, "#.#####")
+    p += f_row("EURGBP", d_EURGBP, w_EURGBP, c_EURGBP, "#.#####")
+    p += f_row("EURJPY", d_EURJPY, w_EURJPY, c_EURJPY, "#.###")
+    p += f_row("EURCHF", d_EURCHF, w_EURCHF, c_EURCHF, "#.#####")
+    p += f_row("EURAUD", d_EURAUD, w_EURAUD, c_EURAUD, "#.#####")
+    p += f_row("EURCAD", d_EURCAD, w_EURCAD, c_EURCAD, "#.#####")
+    p += f_row("EURNZD", d_EURNZD, w_EURNZD, c_EURNZD, "#.#####")
+    p += f_row("GBPJPY", d_GBPJPY, w_GBPJPY, c_GBPJPY, "#.###")
+    p += f_row("GBPCHF", d_GBPCHF, w_GBPCHF, c_GBPCHF, "#.#####")
+    p += f_row("GBPAUD", d_GBPAUD, w_GBPAUD, c_GBPAUD, "#.#####")
+    p += f_row("GBPCAD", d_GBPCAD, w_GBPCAD, c_GBPCAD, "#.#####")
+    p += f_row("GBPNZD", d_GBPNZD, w_GBPNZD, c_GBPNZD, "#.#####")
+    p += f_row("AUDJPY", d_AUDJPY, w_AUDJPY, c_AUDJPY, "#.###")
+    p += f_row("AUDCHF", d_AUDCHF, w_AUDCHF, c_AUDCHF, "#.#####")
+    p += f_row("AUDCAD", d_AUDCAD, w_AUDCAD, c_AUDCAD, "#.#####")
+    p += f_row("AUDNZD", d_AUDNZD, w_AUDNZD, c_AUDNZD, "#.#####")
+    p += f_row("NZDJPY", d_NZDJPY, w_NZDJPY, c_NZDJPY, "#.###")
+    p += f_row("NZDCHF", d_NZDCHF, w_NZDCHF, c_NZDCHF, "#.#####")
+    p += f_row("NZDCAD", d_NZDCAD, w_NZDCAD, c_NZDCAD, "#.#####")
+    p += f_row("CADJPY", d_CADJPY, w_CADJPY, c_CADJPY, "#.###")
+    p += f_row("CADCHF", d_CADCHF, w_CADCHF, c_CADCHF, "#.#####")
+    p += f_row("CHFJPY", d_CHFJPY, w_CHFJPY, c_CHFJPY, "#.###")
+    p += f_row("XAUUSD", d_XAUUSD, w_XAUUSD, c_XAUUSD, "#.##")
+    p += f_row("US30", d_US30, w_US30, c_US30, "#.##")
+    p += f_row("DOWFUT", d_DOWFUT, w_DOWFUT, c_DOWFUT, "#.##")
+    if p != ""
+        alert("{\"type\":\"poc\",\"p\":{" + str.substring(p, 1) + "}}", alert.freq_once_per_bar_close)
+
+// On the chart: the POC of the market you have open
+[chartDay, chartWeek, chartClose] = request.security(syminfo.tickerid, "15", f_data())
+plot(chartDay, "POC yesterday", color.orange, 2, plot.style_linebr, trackprice = true)
+plot(chartWeek, "POC 5 days", color.aqua, 2, plot.style_linebr, trackprice = true)
+plot(d_XAUUSD, "Gold yesterday", display = display.data_window)
+plot(w_XAUUSD, "Gold 5 days", display = display.data_window)
+plot(d_US30, "US30 yesterday", display = display.data_window)
+plot(w_US30, "US30 5 days", display = display.data_window)
+plot(w_DOWFUT, "Dow futures 5 days", display = display.data_window)
+// Shows 31 when every market has its POC
+int ready = 0
+for x in array.from(w_EURUSD, w_GBPUSD, w_USDJPY, w_USDCHF, w_AUDUSD, w_USDCAD, w_NZDUSD, w_EURGBP, w_EURJPY, w_EURCHF, w_EURAUD, w_EURCAD, w_EURNZD, w_GBPJPY, w_GBPCHF, w_GBPAUD, w_GBPCAD, w_GBPNZD, w_AUDJPY, w_AUDCHF, w_AUDCAD, w_AUDNZD, w_NZDJPY, w_NZDCHF, w_NZDCAD, w_CADJPY, w_CADCHF, w_CHFJPY, w_XAUUSD, w_US30, w_DOWFUT)
+    ready += na(x) ? 0 : 1
+plot(ready, "Markets ready", display = display.data_window)
