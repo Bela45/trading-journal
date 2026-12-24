@@ -2989,38 +2989,66 @@ body:not([data-gate=app]) #cwb,body:not([data-gate=app]) #cwp{display:none}
 #cwf textarea{flex:1;border:0;resize:none;height:50px;padding:10px 12px;background:var(--card);color:var(--ink);font:inherit;outline:none}
 #cwf button{border:0;background:var(--acc);color:#fff;padding:0 16px;font:inherit;font-weight:600;cursor:pointer}
 #cwf button:disabled{opacity:.5;cursor:default}
+#cwf #cwa{background:var(--card);color:var(--mute);padding:0 12px;font-size:18px}
+#cwt{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px 0;border-top:1px solid var(--line);background:var(--card)}
+#cwt[hidden]{display:none}
+#cwt span{position:relative}
+#cwt img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+#cwt button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:10px;border:0;background:var(--ink);color:var(--card);font-size:11px;line-height:20px;padding:0;cursor:pointer}
+#cwt .cwe{color:var(--loss);font-size:12px;align-self:center}
+#cwl .u .ph{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+#cwl .u .ph img{width:72px;height:72px;object-fit:cover;border-radius:6px;cursor:zoom-in}
+#cwl .u .ph i{font-size:12px;opacity:.85}
 </style>
 <button id="cwb" type="button" aria-controls="cwp" aria-expanded="false">Helper</button>
 <div id="cwp" role="dialog" aria-label="Nora Whitfield, senior forex market analyst" hidden>
   <div class="cwh"><span>Nora Whitfield · Senior FX analyst</span><span><button type="button" id="cwn">New chat</button><button type="button" id="cwx" aria-label="Close">✕</button></span></div>
   <div id="cwl" aria-live="polite"></div>
-  <form id="cwf"><textarea id="cwi" placeholder="Ask about the market or your trades…" aria-label="Message"></textarea><button id="cws" type="submit">Send</button></form>
+  <div id="cwt" hidden></div>
+  <form id="cwf"><button type="button" id="cwa" aria-label="Attach chart photos" title="Attach chart photos">📎</button><input type="file" id="cwfile" accept="image/*" multiple hidden><textarea id="cwi" placeholder="Ask about the market, your trades, or attach a chart…" aria-label="Message"></textarea><button id="cws" type="submit">Send</button></form>
 </div>
 <script>
 (()=>{
-  const KEY='tjcw',MAX=20,HELLO="Hi, I'm Nora, your senior forex market analyst. I can scan all 28 pairs live against your four conditions (COT, structure, level, candle) and I can see the trades in your journal. Ask me which pair looks best, for a market read, or to review your week.";
+  const KEY='tjcw',MAX=20,HELLO="Hi, I'm Nora, your senior forex market analyst. I can scan all 28 pairs live against your four conditions (COT, structure, level, candle) and I can see the trades in your journal. Ask me which pair looks best, send me a chart photo with the 📎 button to analyse, or ask me to review your week.",PMAX=4;
   const SUGG=['Which pair is best to trade right now?','Give me a market read','How did I do this month?','What are my best and worst pairs?'];
   const p=document.getElementById('cwp'),b=document.getElementById('cwb'),l=document.getElementById('cwl'),f=document.getElementById('cwf'),i=document.getElementById('cwi'),s=document.getElementById('cws');
-  let H=[];try{H=JSON.parse(sessionStorage.getItem(KEY)||'[]')}catch(e){}
-  const keep=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(H.slice(-MAX)))}catch(e){}};
-  const add=(t,c)=>{const d=document.createElement('div');d.className=c;d.textContent=t;l.appendChild(d);l.scrollTop=l.scrollHeight;return d};
-  function draw(){l.textContent='';add(HELLO,'m a');H.forEach(m=>add(m.content,'m '+(m.role==='user'?'u':'a')));
+  const t=document.getElementById('cwt'),fi=document.getElementById('cwfile');
+  let H=[],P=[],pErr='';try{H=JSON.parse(sessionStorage.getItem(KEY)||'[]')}catch(e){}
+  // Photos stay in memory for this chat; the saved copy keeps only how many there were.
+  const keep=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(H.slice(-MAX).map(m=>m.im?{role:m.role,content:m.content,n:m.im.length}:m)))}catch(e){}};
+  const add=(x,c,im,n)=>{const d=document.createElement('div');d.className=c;
+    if((im&&im.length)||n){const ph=document.createElement('div');ph.className='ph';
+      (im||[]).forEach(u=>{const g=document.createElement('img');g.src=u;g.alt='Attached photo';g.addEventListener('click',()=>{const v=window.open();if(v)v.document.write('<img src="'+u+'" style="max-width:100%">')});ph.appendChild(g)});
+      if(!(im&&im.length)&&n){const k=document.createElement('i');k.textContent='📷 '+n+' photo'+(n>1?'s':'')+' (not kept after reload)';ph.appendChild(k)}
+      d.appendChild(ph)}
+    d.appendChild(document.createTextNode(x));l.appendChild(d);l.scrollTop=l.scrollHeight;return d};
+  function cwImg(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const k=Math.min(1,1568/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.82))};im.onerror=()=>{URL.revokeObjectURL(u);r('')};im.src=u})}
+  function tray(){t.textContent='';P.forEach((u,k)=>{const w=document.createElement('span'),g=document.createElement('img'),x=document.createElement('button');g.src=u;g.alt='Photo to send';x.type='button';x.textContent='✕';x.setAttribute('aria-label','Remove photo');x.addEventListener('click',()=>{P.splice(k,1);pErr='';tray()});w.append(g,x);t.appendChild(w)});
+    if(pErr){const e=document.createElement('div');e.className='cwe';e.textContent=pErr;t.appendChild(e)}
+    t.hidden=!P.length&&!pErr}
+  async function addPhotos(files){pErr='';for(const f of files){if(!/^image\//.test(f.type))continue;if(P.length>=PMAX){pErr='Up to '+PMAX+' photos per message.';break}
+      const u=await cwImg(f);if(u)P.push(u);else pErr='One photo could not be read.'}tray()}
+  document.getElementById('cwa').addEventListener('click',()=>fi.click());
+  fi.addEventListener('change',()=>{addPhotos([...fi.files]);fi.value=''});
+  i.addEventListener('paste',e=>{const fs=[...(e.clipboardData&&e.clipboardData.files||[])].filter(x=>/^image\//.test(x.type));if(fs.length){e.preventDefault();addPhotos(fs)}});
+  function draw(){l.textContent='';add(HELLO,'m a');H.forEach(m=>add(m.content,'m '+(m.role==='user'?'u':'a'),m.im,m.n));
     if(!H.length){const g=document.createElement('div');g.className='sg';SUGG.forEach(q=>{const x=document.createElement('button');x.type='button';x.textContent=q;x.addEventListener('click',()=>{i.value=q;ask()});g.appendChild(x)});l.appendChild(g)}}
   function journal(){const t=(S.trades||[]).map(x=>({date:x.date,pair:x.pair,side:x.side,pnl:+x.pnl||0,notes:x.notes||''}));
     let e=[];try{e=evs().map(x=>({date:x.date,time:x.time,cur:x.cur,title:x.title}))}catch(_){}
     return{today:iso(new Date()),tz:S.tz,trades:t,events:e}}
-  async function ask(){const q=i.value.trim();if(!q||s.disabled)return;i.value='';
+  async function ask(){const im=P.slice(),q=i.value.trim()||(im.length?'Please analyse '+(im.length>1?'these charts':'this chart')+'.':'');if(!q||s.disabled)return;i.value='';P=[];pErr='';tray();
     const g=l.querySelector('.sg');if(g)g.remove();
-    H.push({role:'user',content:q});keep();add(q,'m u');s.disabled=true;const w=add('Thinking…','t');
-    try{const r=await api('/functions/v1/coworker',{method:'POST',body:JSON.stringify({messages:H.slice(-MAX),journal:journal()})},true);
+    const um={role:'user',content:q};if(im.length)um.im=im;
+    H.push(um);keep();add(q,'m u',im);s.disabled=true;const w=add(im.length?'Looking at your chart…':'Thinking…','t');
+    try{const r=await api('/functions/v1/coworker',{method:'POST',body:JSON.stringify({messages:H.slice(-MAX).map(m=>m.im?{role:m.role,content:m.content,images:m.im}:{role:m.role,content:m.content}),journal:journal()})},true);
       if(!r||typeof r.reply!=='string')throw new Error((r&&r.error)||'Something went wrong.');
       H.push({role:'assistant',content:r.reply});keep();add(r.reply,'m a')}
-    catch(x){H.pop();keep();if(!i.value)i.value=q;add(x.status===401?'Please sign in again to chat with Nora.':(x.message||'Could not reach Nora. Try again.'),'e')}
+    catch(x){H.pop();keep();if(!i.value)i.value=q;if(im.length&&!P.length){P=im;tray()}add(x.status===401?'Please sign in again to chat with Nora.':(x.message||'Could not reach Nora. Try again.'),'e')}
     finally{w.remove();s.disabled=false;i.focus()}}
   const show=o=>{p.hidden=!o;b.setAttribute('aria-expanded',String(o));if(o){l.scrollTop=l.scrollHeight;i.focus()}};
   b.addEventListener('click',()=>show(p.hidden));
   document.getElementById('cwx').addEventListener('click',()=>show(false));
-  document.getElementById('cwn').addEventListener('click',()=>{H=[];keep();draw()});
+  document.getElementById('cwn').addEventListener('click',()=>{H=[];P=[];pErr='';tray();keep();draw()});
   f.addEventListener('submit',e=>{e.preventDefault();ask()});
   i.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask()}});
   draw();

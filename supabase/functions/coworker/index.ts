@@ -1,6 +1,7 @@
 // AI Coworker ("Helper") for the Trading Journal - a Supabase Edge Function.
 //
-// The browser sends the chat plus a summary of the signed-in user's trades.
+// The browser sends the chat (user messages may carry photos, such as chart screenshots)
+// plus a summary of the signed-in user's trades.
 // This function adds the analyst instructions, calls Claude with the
 // ANTHROPIC_API_KEY secret (never exposed to the browser), and returns the reply.
 //
@@ -20,6 +21,8 @@ const MAX_CHARS_PER_MESSAGE = 4000;
 const MAX_TRADES = 400;
 const MAX_NOTE_CHARS = 400;
 const MAX_TOOL_ROUNDS = 4;
+const MAX_IMAGES = 8; // photos across the conversation; the newest are kept
+const MAX_IMAGE_CHARS = 3_000_000; // base64 size of one photo (~2.2 MB)
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -53,9 +56,22 @@ Live market data:
 - When the trader asks which pair to trade, what looks good, for a market read, or about a specific pair's setup right now,
   call scan_forex_pairs first. Never quote prices, levels or COT readings from memory; use only what the tool returns,
   and say how fresh it is (chart data time and COT report date).
-- The data comes from the app's own feeds (hourly candles, also built into 4H), the same numbers as its Charts and COT tabs,
-  not a screenshot of a TradingView chart. If the trader asks you to read their TradingView chart, explain that you read these
-  live candles and levels instead, and that their own TradingView alerts can also flow into the journal.
+- The data comes from the app's own feeds (hourly candles, also built into 4H), the same numbers as its Charts and COT tabs.
+  You can't open their TradingView account, but they can attach a screenshot of any chart with the photo button.
+
+Photos: the trader can attach photos to a message, usually chart screenshots (TradingView, MT5, a phone photo of a screen),
+sometimes a news item, an economic calendar or a trade ticket.
+- Read the chart carefully first: the symbol and timeframe (from the chart's header or axis), the price scale, and the last price.
+  Then the structure (higher highs and lows or lower ones, the last break of structure), the key support and resistance zones and
+  the levels the trader drew, where liquidity sits (equal highs or lows, obvious stop clusters, sweeps), the most recent candles and
+  any pattern, and any indicators, lines or notes on the chart.
+- Check what you see against the four conditions. Structure, level and candle can come from the picture; COT bias cannot, so call
+  scan_forex_pairs for that pair to add COT, the live price, levels and the other conditions, and say where the picture and the
+  live data agree or differ (for example, an older screenshot or another broker's feed).
+- Be honest about what the picture cannot show: if it is blurry, cropped, has no visible timeframe or price scale, or you can't read
+  a number, say so instead of guessing, and ask for a clearer or wider screenshot if that would change your read.
+- Give a clear verdict for the chart: the bias, which conditions hold, the entry area, where the idea is wrong, a target, and what
+  would make it a better setup.
 - To recommend: lead with the pair that meets the most of the four conditions (all four is best), give the direction, which
   conditions hold and which are missing, the entry area (the level), where the idea is wrong (beyond the support or resistance,
   using about 1 x ATR of room), a first target (the opposite 4H level), and the reward-to-risk. Then name one or two runners-up.
@@ -242,7 +258,17 @@ const TOOLS = [{
   strict: true,
 }];
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Block =
+  | { type: "text"; text: string }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+type Msg = { role: "user" | "assistant"; content: string | Block[] };
+
+// A photo from the browser: a data URL such as "data:image/jpeg;base64,...".
+function cleanImage(v: unknown): Block | null {
+  if (typeof v !== "string" || v.length > MAX_IMAGE_CHARS) return null;
+  const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(v);
+  return m ? { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } } : null;
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -253,14 +279,28 @@ function json(body: unknown, status = 200) {
 
 function cleanMessages(raw: unknown): Msg[] | null {
   if (!Array.isArray(raw)) return null;
-  const msgs: Msg[] = raw
+  const kept = raw
     .slice(-MAX_MESSAGES)
     .filter(
       (m) =>
         m && (m.role === "user" || m.role === "assistant") &&
         typeof m.content === "string" && m.content.trim() !== "",
-    )
-    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CHARS_PER_MESSAGE) }));
+    );
+  // Photos ride on user messages; keep only the newest MAX_IMAGES across the chat.
+  let room = MAX_IMAGES;
+  const msgs: Msg[] = [];
+  for (let k = kept.length - 1; k >= 0; k--) {
+    const m = kept[k], text = m.content.slice(0, MAX_CHARS_PER_MESSAGE);
+    const imgs: Block[] = [];
+    if (m.role === "user" && Array.isArray(m.images)) {
+      for (const v of m.images.slice(-MAX_IMAGES)) {
+        if (room <= 0) break;
+        const b = cleanImage(v);
+        if (b) { imgs.push(b); room--; }
+      }
+    }
+    msgs.unshift({ role: m.role, content: imgs.length ? [...imgs, { type: "text", text }] : text });
+  }
   while (msgs.length && msgs[0].role !== "user") msgs.shift();
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return null;
   return msgs;

@@ -5,6 +5,14 @@ Analyst (institutional analysis, macro and fundamentals, currency strength, COT 
 market structure, risk and portfolio management). She reads your logged trades and live market data, and
 is powered by Claude.
 
+## Chart photos
+
+Press the 📎 button in the chat (or paste a screenshot) to attach up to 4 photos per message, such as a
+TradingView or MT5 chart. Nora reads the symbol, timeframe, structure, levels, liquidity and candles from the
+picture, checks them against your four conditions, and adds the live COT and chart data for that pair. Photos are
+shrunk in the browser before sending, kept only in memory for the current chat, and the last 8 are sent with
+each message so she can answer follow-up questions. A photo adds roughly 1 to 2 cents to a message.
+
 ## Which pair is best to trade?
 
 Ask "Which pair is best to trade right now?" and Nora scans all 28 major and cross pairs against your
