@@ -624,6 +624,27 @@ body[data-tab=rep] #view>h2{font-size:18px;margin:22px 2px 10px}
 .mk{background:linear-gradient(135deg,var(--acc),var(--win));box-shadow:0 6px 18px var(--glow)}.mk svg{stroke:#fff}
 .hero2{border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.4)}
 button.big{border-radius:14px}
+/* Marcus's sentiment reveal. The resting styles are the finished state, so it also reads right without motion. */
+.sv{--c:var(--acc);container-type:inline-size;position:relative;overflow:hidden;margin:10px 0 12px;border:1px solid color-mix(in srgb,var(--c) 38%,var(--line));border-radius:14px;background:radial-gradient(420px 220px at 50% -30px,color-mix(in srgb,var(--c) 17%,transparent),transparent 75%),var(--card)}
+.sv.bullish{--c:var(--win)}.sv.bearish{--c:var(--loss)}
+.svh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 14px 0}.svh b{font-size:16px;letter-spacing:-.01em}.svh span{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.svm{display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 14px 14px}
+.svm svg{display:block;width:210px;max-width:100%;height:auto;flex:none;overflow:visible}
+.svm path{fill:none;stroke-width:11}.svm .zl{stroke:var(--loss)}.svm .zn{stroke:var(--acc)}.svm .zu{stroke:var(--win)}.svm path:not(.on){opacity:.2}
+.svm .nd{fill:var(--ink);transform:rotate(var(--a,0deg));transform-origin:100px 100px}.svm .hb{fill:var(--card);stroke:var(--ink);stroke-width:3}
+.svk{font-size:13px;color:var(--mute)}.svw{font-size:36px;font-weight:800;line-height:1.1;letter-spacing:-.03em;color:var(--c);margin:3px 0 5px}.svw i{font-style:normal;font-size:.62em;vertical-align:.14em;margin-right:8px}
+.svs{font-size:14px;line-height:1.45;text-wrap:balance}.svn{text-wrap:balance;font-size:12.5px;color:var(--mute);line-height:1.45;margin-top:4px;font-variant-numeric:tabular-nums}
+.svt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}.svt div{padding:9px 4px 10px;text-align:center}.svt div+div{border-left:1px solid var(--line)}.svt small{display:block;font-size:12px;color:var(--mute)}.svt b{font-size:14px;white-space:nowrap}
+.svc{border-top:1px solid var(--line);padding:9px 14px;font-size:12.5px;line-height:1.45;color:var(--mute)}
+@container (max-width:300px){.svt b{font-size:12px}.svt div{padding-left:1px;padding-right:1px}}
+@container (min-width:460px){.svm{flex-direction:row;text-align:left;gap:26px;padding:10px 22px 18px}.svw{font-size:42px}}
+.sv.go .nd{animation:svN 1.15s cubic-bezier(.3,1.35,.5,1) both}.sv.go .svm path.on{animation:svD .5s ease-out both}
+.sv.go .svw{animation:svW .55s cubic-bezier(.2,.8,.2,1) both}.sv.go .svs,.sv.go .svn,.sv.go .svt b,.sv.go .svc{animation:svF .4s ease-out both}
+.sv.go *{animation-delay:calc(var(--d,0ms) - var(--e,0ms))!important}
+.sv.go path.on{--d:750ms}.sv.go .svw{--d:800ms}.sv.go .svs{--d:1050ms}.sv.go .svn{--d:1150ms}.sv.go .svt b{--d:calc(1200ms + var(--i)*110ms)}.sv.go .svc{--d:1650ms}
+.sv.scan .nd{animation:svS 1.5s ease-in-out infinite alternate}.sv.scan .svt b{color:var(--mute);animation:svP 1.2s ease-in-out calc(var(--i)*160ms) infinite alternate}.sv.scan .svw{color:var(--ink);font-size:24px;letter-spacing:-.02em}
+@keyframes svN{from{transform:rotate(0deg)}}@keyframes svD{from{opacity:.2}}@keyframes svW{from{opacity:0;transform:translateY(12px);clip-path:inset(0 100% 0 0)}}@keyframes svF{from{opacity:0;transform:translateY(5px)}}
+@keyframes svS{from{transform:rotate(-62deg)}to{transform:rotate(62deg)}}@keyframes svP{from{opacity:.3}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body data-gate="load">
 <div id="boot" role="status">Loading your journal…</div>
@@ -1777,14 +1798,38 @@ async function anaAsk(q){
 }
 document.addEventListener('input',e=>{if(e.target.id==='ana_q')anaChat(anaSym()).draft=e.target.value});
 document.addEventListener('keydown',e=>{if(e.target.id==='ana_q'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();anaAsk()}});
+// The sentiment reveal at the top of a scan. The dial shows the trend score that sets the bias in the chart-analyst Edge Function:
+// daily trend 40%, 4H trend 60%, and bullish or bearish from 40 on.
+let anaRv={}; // per market: when its reveal started, or 0 when it waits to be shown
+const SVMS=2200;
+function svDial(on,deg){
+  return `<svg viewBox="0 0 200 112" ${on?`role="img" aria-label="Sentiment dial: ${on}"`:'aria-hidden="true"'}><path class="zl ${on==='bearish'?'on':''}" d="M18 100A82 82 0 0 1 49.7 35.2"/><path class="zn ${on==='sideways'?'on':''}" d="M53.9 32.2A82 82 0 0 1 146.1 32.2"/><path class="zu ${on==='bullish'?'on':''}" d="M150.3 35.2A82 82 0 0 1 182 100"/><polygon class="nd" style="--a:${deg}deg" points="96.5,100 100,32 103.5,100"/><circle class="hb" cx="100" cy="100" r="6.5"/></svg>`;
+}
+function svScan(sym){
+  return `<div class="sv scan" role="status"><div class="svh"><b>${esc((LV.find(x=>x[0]===sym)||[])[2]||sym)}</b></div><div class="svm">${svDial('',0)}<div><div class="svw">Reading the chart…</div><div class="svs muted">Checking the trends, support and resistance.</div></div></div>
+    <div class="svt">${['Daily','4H','1H','COT'].map((n,i)=>`<div style="--i:${i}"><small>${n}</small><b>···</b></div>`).join('')}</div></div>`;
+}
+function svHtml(r,sym,fmt){
+  const tr=r.trend||{},t=k=>(tr[k]||{}).t||'flat',V={bull:1,bear:-1},d=t('daily'),h=t('h4'),cot=(r.cot||{}).dir;
+  const bias=['bullish','bearish'].includes(r.bias)?r.bias:'sideways',score=40*(V[d]||0)+60*(V[h]||0),want=bias.slice(0,4);
+  const W={bull:'up',bear:'down',flat:'flat'};
+  const why=d===h?(d==='flat'?'The daily and 4H trends are both flat.':`The daily and 4H trends both point ${W[d]}.`):`The daily trend is ${W[d]} and the 4H trend is ${W[h]}.`;
+  const sig=[['Daily',d],['4H',h],['1H',t('h1')],['COT',cot]],known=sig.filter(x=>x[1]),agree=known.filter(x=>x[1]===want).length;
+  const cell=([n,v],i)=>`<div style="--i:${i}"><small>${n}</small><b class="${v==='bull'?'win':v==='bear'?'loss':'muted'}">${v==='bull'?(n==='COT'?'▲ Bull':'▲ Up'):v==='bear'?(n==='COT'?'▼ Bear':'▼ Down'):v?'Flat':'No data'}</b></div>`;
+  if(anaRv[sym]===0)anaRv[sym]=Date.now();
+  const el=Date.now()-(anaRv[sym]||0),go=el<SVMS; // a repaint during the reveal carries on from the same moment
+  return `<div class="sv ${bias}${go?' go':''}" ${go?`style="--e:${el}ms"`:''}><div class="svh"><b>${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
+    <div class="svm">${svDial(bias,score*.9)}<div><div class="svk">Marcus’s sentiment</div><div class="svw"><i aria-hidden="true">${bias==='bullish'?'▲':bias==='bearish'?'▼':'◆'}</i>${bias[0].toUpperCase()+bias.slice(1)}</div><div class="svs">${why}</div>
+     <div class="svn">Trend score ${score>0?'+':score<0?'−':''}${Math.abs(score)} of 100${bias==='sideways'?'':`, ${agree} of ${known.length} signals agree`}</div></div></div>
+    <div class="svt">${sig.map(cell).join('')}</div>${(r.cot||{}).text?`<div class="svc">${esc(r.cot.text)}</div>`:''}</div>`;
+}
 function anaHtml(sym){
   const r=ana[sym];
-  if(anaBusy===sym)return '<div class="card" style="margin-top:8px"><b>🔍 Marcus Hale · Chart analyst</b><p class="muted" style="font-size:13px;margin:4px 0 0">Scanning the daily, 4H and 1H charts for support and resistance…</p></div>';
+  if(anaBusy===sym)return '<div class="card" style="margin-top:8px"><b>🔍 Marcus Hale · Chart analyst</b>'+svScan(sym)+'</div>';
   if(anaErr&&!r)return `<p class="loss" style="font-size:13px;margin:6px 0 0" role="alert">${esc(anaErr)}</p>`;
   if(!r)return '';
   const fmt=n=>typeof n==='number'?n.toLocaleString('en',{maximumFractionDigits:r.kind==='fx'?(r.symbol.endsWith('JPY')?3:5):2}):'';
-  const T=t=>t==='bull'?'<span class="win">Up</span>':t==='bear'?'<span class="loss">Down</span>':'<span class="muted">Flat</span>';
-  const tr=r.trend||{},pl=r.plan||{};
+  const pl=r.plan||{};
   const lv=(arr,cls)=>(arr||[]).map(x=>`<div class="row" style="font-size:14px"><span class="${cls}">${esc(x.strength)}${x.major?' · key':''}</span><b>${fmt(x.p)}</b><span class="muted" style="font-size:12px">${x.touches} touches</span></div>`).join('')||'<div class="muted" style="font-size:13px">None close enough.</div>';
   const rr=[...(r.resistances||[])].reverse();
   const age=Math.max(0,Math.round((Date.now()-Date.parse(r.checked_at))/60000)),ago=age<1?'just now':age+' min ago';
@@ -1802,11 +1847,8 @@ function anaHtml(sym){
     `<p class="muted" style="font-size:12px;margin:8px 0 0">${ai.error==='no_key'?'The written read is off because the Claude API key is not set in Supabase. The levels and plan above still work.':ai.error?'The written read is not available right now. The levels and plan above still work.':''}</p>`;
   return `<div class="card" style="margin-top:8px"><div class="bar"><b>🔍 Marcus Hale · Chart analyst</b><button data-ana="1" data-fresh="1" ${anaBusy?'disabled':''} aria-label="Scan again">Scan again</button></div>
    <div class="row" style="margin:2px 0 6px">${anaSaved[r.symbol+'|'+r.checked_at]?'<span class="win" style="font-size:13px">✓ Saved in today\'s Notes</span><button data-anago="1" style="min-height:32px">Open Notes</button>':'<button class="p" data-anas="1" style="min-height:36px">💾 Save to Notes</button>'}</div>
-   <div class="row"><b style="font-size:16px">${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
-   <div class="row" style="font-size:14px"><span class="muted">Chart bias</span><b class="${r.bias==='bullish'?'win':r.bias==='bearish'?'loss':'muted'}">${esc(r.bias)}</b></div>
-   <div style="font-size:13px;margin:2px 0">Daily ${T((tr.daily||{}).t)} · 4H ${T((tr.h4||{}).t)} · 1H ${T((tr.h1||{}).t)}</div>
-   <div class="muted" style="font-size:13px">${esc((r.cot||{}).text||'')}</div>
-   <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b style="font-size:14px">Major levels</b>
+   ${svHtml(r,sym,fmt)}
+   <div><b style="font-size:14px">Major levels</b>
     <div class="muted" style="font-size:12px;margin-top:4px">Resistance (above price)</div>${lv(rr,'loss')}
     <div class="row" style="font-size:14px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);margin:4px 0"><span class="muted">Price now</span><b>${fmt(r.price)}</b></div>
     <div class="muted" style="font-size:12px">Support (below price)</div>${lv(r.supports,'win')}</div>
@@ -1958,10 +2000,10 @@ function anaPaint(toEnd){
 async function runAna(fresh){
   if(!user){openLogin('Sign in to use the analyst.');return}
   const e=$('#lv_cur'),sym=e?e.value:'EURUSD';
-  const r=ana[sym];if(!fresh&&r&&Date.now()-Date.parse(r.checked_at)<5*60*1000){anaPaint();return}
+  const r=ana[sym];if(!fresh&&r&&Date.now()-Date.parse(r.checked_at)<5*60*1000){anaRv[sym]=0;anaPaint();return}
   if(anaBusy)return;anaBusy=sym;anaErr='';anaPaint();
   try{const x=await api('/functions/v1/chart-analyst',{method:'POST',body:JSON.stringify({symbol:sym,fresh:!!fresh})},true);
-    if(!x||!x.plan)throw new Error('Marcus (chart analyst) is unavailable right now.');ana[sym]=x}
+    if(!x||!x.plan)throw new Error('Marcus (chart analyst) is unavailable right now.');ana[sym]=x;anaRv[sym]=0}
   catch(x){anaErr=isNet(x)?'Cannot reach the analyst. Check your connection.':x.status===401?'Please sign in again.':(x.message||'Marcus (chart analyst) is unavailable right now.')}
   anaBusy='';anaPaint();
 }
