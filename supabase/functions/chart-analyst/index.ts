@@ -5,6 +5,7 @@
 // written read of the same numbers. Secrets (optional): ANTHROPIC_API_KEY, CHART_ANALYST_MODEL.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { findPoc, pocOnPlan } from "./poc.ts";
+import { FRAMES, toCandles } from "./candles.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -237,7 +238,7 @@ async function aiRead(a) {
   } catch (e) { console.error("chart-analyst ai failed", String(e?.message || e).slice(0, 100)); return { error: "failed" }; }
 }
 
-const cache = new Map();
+const cache = new Map(), candleCache = new Map();
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
@@ -254,6 +255,20 @@ Deno.serve(async (req) => {
   const sym = String(body?.symbol || "").toUpperCase();
   const info = symInfo(sym);
   if (!info) return json({ error: "Unknown market." }, 400);
+  // Marcus's chart: candles only, from the same source as the scan so that his levels line up with them.
+  if (body.candles !== undefined) {
+    const tf = String(body.candles), f = Object.hasOwn(FRAMES, tf) ? FRAMES[tf] : null;
+    if (!f) return json({ error: "Unknown timeframe." }, 400);
+    try {
+      const src = info.yahoo.includes(body.source) ? body.source : info.yahoo.length === 1 ? info.yahoo[0] : (await series(info)).src;
+      const id = src + "|" + tf, old = candleCache.get(id);
+      if (old && Date.now() - old.t < 45 * 1000) return json(old.v);
+      const v = { symbol: sym, timeframe: tf, secs: f.secs, digits: info.dg, source: src, bars: toCandles(await yahoo(src, f.interval, f.range), f.secs) };
+      candleCache.set(id, { t: Date.now(), v });
+      if (candleCache.size > 60) candleCache.delete(candleCache.keys().next().value);
+      return json(v);
+    } catch (e) { console.error("chart-analyst candles:", String(e?.message || e).slice(0, 100)); return json({ error: "Prices are not available right now. Try again in a minute." }, 502); }
+  }
   const rulesOnly = body.rules_only === true; // marcus-alarms: levels and plan only, no Claude call
   const hit = cache.get(sym);
   if (hit && Date.now() - hit.t < 5 * 60 * 1000 && !body.fresh && !rulesOnly && body.poc_index !== true) return json({ ...hit.v, cached: true });
