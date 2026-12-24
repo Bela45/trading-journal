@@ -14,6 +14,9 @@ It gives a verdict (Confirmed, Developing, Not confirmed, Chart against the idea
 watch for, the price that would make the idea wrong, and warnings such as stretched RSI or 1H/4H disagreement. It also
 mentions any of your saved alert price levels near the current price, and flags when its reading differs from the app's rules.
 
+It also shows the **point of control** (the price with the most traded volume) from `chart-analyst`, with a note on what it means for the
+idea. It is extra information and does not change the verdict.
+
 **When it runs:** by itself when the gold picture changes (bias, COT, trends, a new candle pattern, or price moving into a
 support or resistance zone), at most every 15 minutes, and at least every 2 hours while the Charts tab is open and the
 market is open. **Re-check** runs it now. The last result is kept in the browser.

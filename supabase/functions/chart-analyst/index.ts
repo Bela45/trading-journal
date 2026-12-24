@@ -4,6 +4,7 @@
 // calculated by fixed rules, so they always work. If the ANTHROPIC_API_KEY secret is set, Claude adds a short
 // written read of the same numbers. Secrets (optional): ANTHROPIC_API_KEY, CHART_ANALYST_MODEL.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { findPoc, pocOnPlan } from "./poc.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -187,7 +188,7 @@ async function yahoo(sym, interval, range) {
   const res = (await r.json())?.chart?.result?.[0];
   if (!res?.timestamp) throw new Error(sym + " no data");
   const q = res.indicators.quote[0], out = [];
-  res.timestamp.forEach((t, i) => { if (q.close[i] != null && q.high[i] != null && q.low[i] != null && q.open[i] != null) out.push({ t, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] }); });
+  res.timestamp.forEach((t, i) => { if (q.close[i] != null && q.high[i] != null && q.low[i] != null && q.open[i] != null) out.push({ t, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume?.[i] || 0 }); });
   return out;
 }
 async function series(info) {
@@ -210,6 +211,9 @@ function anthropicKey() {
 }
 const INSTR = `You are Marcus Hale, a chart analyst inside a personal trading journal. You get the results of a chart scan for one market:
 the major support and resistance levels, the daily, 4H and 1H trend, the COT bias, candle patterns and a rule-based trade plan.
+"poc" is the point of control, the price where the most volume traded: "day" for the last finished trading day, "week" for the last 5 trading days.
+"position" is where price is now, compared with "week". Price often returns to it or stalls there. Mention it when it matters for the plan. "basis" says
+what was measured: if it is "time at price", call it an estimate, because there was no volume data. If "poc" is null, do not mention it.
 Write a short read of the SAME numbers. Quote actual prices. Do not invent levels that are not in the data. Never promise an outcome.
 This is a review aid, not financial advice. Say what the chart shows and what the plan would be if the user chose to trade it.
 Reply with JSON only, no other text: {"summary": "two sentences at most", "recommendation": "two sentences at most: what to do or wait for, with the levels", "risk": "one short sentence, or empty"}`;
@@ -258,6 +262,11 @@ Deno.serve(async (req) => {
   const { data: cotRow } = await admin.from("cot_report").select("data").eq("id", 1).maybeSingle();
   const a = analyse(sym, s.d1, s.h1, cotRow?.data?.items || null, Math.floor(Date.now() / 1000));
   if (!a) return json({ error: "Not enough price history to scan this chart." }, 502);
+  const { data: tv } = await admin.from("tv_poc").select("data,updated_at").eq("id", 1).maybeSingle();
+  a.poc = findPoc({ sym, h1: s.h1, price: a.price, atr: a.atr4h, dg: info.dg, src: s.src, tv });
+  const pp = pocOnPlan(a.plan, a.poc, a.atr4h);
+  if (pp.at_level) a.plan.poc_at_level = true;
+  if (pp.warning) a.plan.warnings.push(pp.warning);
   a.source = s.src; a.checked_at = new Date().toISOString();
   a.analyst = "Marcus Hale";
   if (rulesOnly) return json(a);

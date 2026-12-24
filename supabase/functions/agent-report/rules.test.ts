@@ -49,3 +49,9 @@ test("report is sorted, keeps valid setups and names dropped ones", () => {
   assert.deepEqual(r.rejected, ["GBPUSD: stop on the wrong side"]);
 });
 test("a report with most pairs missing is not published", () => assert.throws(() => buildReport(PAIRS.map((s) => scan(s)), { pairs: [], setups: [] })));
+test("Elena sees the point of control, and a trade idea carries it", () => {
+  const poc = { day: 1.098, week: 1.099, source: "tradingview", basis: "tick volume", position: "above" };
+  assert.deepEqual(brief(scan("EURUSD", { poc })).point_of_control, { yesterday: 1.098, five_days: 1.099, price_is: "above", basis: "tick volume" });
+  assert.equal(brief(scan()).point_of_control, null);
+  assert.deepEqual((checkSetup(buy(), scan("EURUSD", { poc }), "bullish") as any).setup.poc, poc);
+});

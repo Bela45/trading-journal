@@ -10,7 +10,7 @@ saves one report for the day. The **Agent Report** tab shows it, with the last 1
 - Elena does not see news or the economic calendar.
 - On holidays, when the candles are old, the day is marked closed and Claude is not called.
 
-The prices, trends and levels come from `chart-analyst` (`rules_only`), plus the saved currency strength and COT data.
+The prices, trends, levels and points of control come from `chart-analyst` (`rules_only`), plus the saved currency strength and COT data.
 There is one Claude call per report. Opening the tab only reads the saved report.
 A failed run is tried again at 05:20 and 05:40.
 

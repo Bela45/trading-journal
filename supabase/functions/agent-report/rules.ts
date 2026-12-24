@@ -21,6 +21,7 @@ export function brief(s: any) {
   return {
     symbol: s.symbol, price: s.price, atr_4h: s.atr4h, atr_daily: s.atr_daily, trend: s.trend,
     supports: lv(s.supports), resistances: lv(s.resistances), candles: s.candles, cot: s.cot?.text,
+    point_of_control: s.poc ? { yesterday: s.poc.day, five_days: s.poc.week, price_is: s.poc.position, basis: s.poc.basis } : null,
   };
 }
 
@@ -48,6 +49,7 @@ export function checkSetup(x: any, scan: any, dir: string): { setup: any } | { e
     setup: {
       symbol: scan.symbol, side: buy ? "Buy" : "Sell", order, price: f(price), entry_low: f(lo), entry_high: f(hi), stop: f(stop),
       target1: f(t1), target2: f(t2), rr1: rr(t1), rr2: rr(t2),
+      poc: scan.poc || null,
       why: text(x.why, 500), trigger: text(x.trigger, 260), invalid_if: text(x.invalid_if, 260), risk: text(x.risk, 260),
     },
   };

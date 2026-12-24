@@ -53,6 +53,20 @@ function cleanUs30(u: any) {
     vix_level: num(u.vixLevel), cot, last_bar: short(u.lastBar, 30) || null, updated_at: short(u.updated_at, 30) || null,
   };
 }
+// The point of control comes from the chart scan (chart-analyst, no Claude call), so Adrian and Marcus use the same value.
+// It is extra information: without it the check still runs.
+async function pointOfControl(auth: string | null, price: number) {
+  try {
+    const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/chart-analyst", {
+      method: "POST", headers: { "Content-Type": "application/json", authorization: auth || "" },
+      body: JSON.stringify({ symbol: "US30", rules_only: true }), signal: AbortSignal.timeout(12000),
+    });
+    if (!r.ok) throw new Error("scan " + r.status);
+    const s = await r.json();
+    // The two prices are read minutes apart. A big gap means they are not the same market.
+    return s.poc && Math.abs(s.price / price - 1) < 0.02 ? s.poc : null;
+  } catch (e) { console.error("point of control:", String((e as Error)?.message || e).slice(0, 100)); return null; }
+}
 type Us30 = NonNullable<ReturnType<typeof cleanUs30>>;
 
 // The user's conditions, using the same definitions as the app's alert bot and terminal.
@@ -95,6 +109,9 @@ The user's conditions, as the app defines them:
    within -0.6 to +0.25 x atr4h of the 4H resistance (swing high).
 5. candle: a confirming candle pattern in the idea's direction on the 4H (at most 1 candle ago) or 1H (at most 2 candles ago):
    bullish or bearish engulfing, hammer or shooting star, morning or evening star.
+The point of control is extra information, not a condition: it never changes a condition or the verdict. It is the price where the most volume
+traded, "day" for the last finished trading day and "week" for the last 5 trading days. "position" is where price is now, compared with "week".
+Price often returns to it or stalls there. In poc_note, say in one sentence what it means for this idea. If it is null, return an empty poc_note.
 Also note when the 4H US30 RSI is stretched (70+ for a Buy, 30 or less for a Sell), when the 1H and 4H disagree, and when COT positioning is
 extreme (index_vs_year near 0 or 100), since each raises reversal risk.
 
@@ -114,7 +131,7 @@ const COND = { type: "object", additionalProperties: false, required: ["ok", "no
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["verdict", "summary", "cot", "structure", "vix", "level", "candle", "risk", "watch_for", "invalid_if", "rule_mismatch"],
+  required: ["verdict", "summary", "cot", "structure", "vix", "level", "candle", "risk", "watch_for", "invalid_if", "poc_note", "rule_mismatch"],
   properties: {
     verdict: { type: "string", enum: ["confirmed", "developing", "not_confirmed", "conflict"] },
     summary: { type: "string", description: "Two sentences at most: does the US30 chart back the idea right now, and why." },
@@ -122,6 +139,7 @@ const SCHEMA = {
     risk: { type: "string", description: "Stretched RSI, 1H/4H disagreement, extreme COT or other warning; empty string if none." },
     watch_for: { type: "string", description: "What still has to happen on the chart for the idea to be confirmed; empty if confirmed." },
     invalid_if: { type: "string", description: "The price move that would make the idea wrong." },
+    poc_note: { type: "string", description: "What the point of control means for this idea; empty if there is none." },
     rule_mismatch: { type: "boolean" },
   },
 };
@@ -162,6 +180,7 @@ Deno.serve(async (req) => {
   const buy = dirBias === "bullish", action = buy ? "Buy" : "Sell", source = cotDir ? "cot" : "chart";
   const rules = ruleChecks(buy, us30);
 
+  const poc = await pointOfControl(req.headers.get("authorization"), us30.levels.price);
   const client = new Anthropic({ apiKey });
   try {
     const response = await client.beta.messages.create({
@@ -171,7 +190,7 @@ Deno.serve(async (req) => {
       messages: [{
         role: "user",
         content: `Idea to verify: ${action} US30 (direction from ${source === "cot" ? "the COT bias" : "the chart bias, because COT is neutral"}).\n` +
-          `US30 terminal data: ${JSON.stringify(us30)}\nApp rule results: ${JSON.stringify(rules)}`,
+          `US30 terminal data: ${JSON.stringify(us30)}\nApp rule results: ${JSON.stringify(rules)}\nPoint of control: ${JSON.stringify(poc)}`,
       }],
       output_config: {
         effort: (Deno.env.get("US30_VERIFIER_EFFORT") || "low") as "low" | "medium" | "high",
@@ -187,7 +206,7 @@ Deno.serve(async (req) => {
     const text = response.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
     let out: any;
     try { out = JSON.parse(text); } catch { return json({ error: "The verifier gave an unreadable answer. Try again." }, 502); }
-    return json({ ...basis, checked_at, action, source, rules, ...out });
+    return json({ ...basis, checked_at, action, source, rules, poc, ...out });
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) {
       console.error("Invalid ANTHROPIC_API_KEY");
