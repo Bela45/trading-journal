@@ -36,17 +36,16 @@ function fromYahoo(bars: Bar[], src: string) {
   return day && week ? { day, week, source: "yahoo" as const, basis: !vol ? "time at price" : src.endsWith("=F") ? "futures volume" : "index volume" } : null;
 }
 
-// Gold futures and spot gold trade at different prices, and so do Dow futures and the Dow. A TradingView value is only
-// used when the scan's own prices come from the same kind of market.
-const SAME_MARKET: Record<string, string> = { XAUUSD: "GC=F", US30: "^DJI" };
+// Futures trade at a different price than the market itself: Dow futures can be hundreds of points away from the Dow. So for
+// gold and US30 the TradingView value has to come from the same market as the scan's own prices.
+const TV_KEY: Record<string, Record<string, string>> = { XAUUSD: { "GC=F": "XAUUSD" }, US30: { "^DJI": "US30", "YM=F": "DOWFUT" } };
 function fromTradingView(row: any, sym: string, price: number, src: string, lastBar: number) {
-  const x = row?.data?.[sym], at = Date.parse(row?.updated_at || "");
+  const key = TV_KEY[sym] ? TV_KEY[sym][src] : sym, x = row?.data?.[key], at = Date.parse(row?.updated_at || "");
   if (!x || !(x.day > 0) || !(x.week > 0) || !(x.price > 0) || !Number.isFinite(at)) return null;
-  if (SAME_MARKET[sym] && SAME_MARKET[sym] !== src) return null;
   // Compared with the last candle, not with the clock, so Friday's values still count at the weekend.
   if (lastBar * 1000 - at > 3 * 3600_000) return null;
   if (Math.abs(x.price / price - 1) > 0.03) return null;
-  return { day: x.day, week: x.week, source: "tradingview" as const, basis: sym === "XAUUSD" ? "futures volume" : "tick volume" };
+  return { day: x.day, week: x.week, source: "tradingview" as const, basis: src.endsWith("=F") ? "futures volume" : "tick volume" };
 }
 
 export function findPoc(o: { sym: string; h1: Bar[]; price: number; atr: number; dg: number; src: string; tv: any }): Poc | null {

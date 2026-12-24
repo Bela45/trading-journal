@@ -256,14 +256,22 @@ Deno.serve(async (req) => {
   if (!info) return json({ error: "Unknown market." }, 400);
   const rulesOnly = body.rules_only === true; // marcus-alarms: levels and plan only, no Claude call
   const hit = cache.get(sym);
-  if (hit && Date.now() - hit.t < 5 * 60 * 1000 && !body.fresh && !rulesOnly) return json({ ...hit.v, cached: true });
+  if (hit && Date.now() - hit.t < 5 * 60 * 1000 && !body.fresh && !rulesOnly && body.poc_index !== true) return json({ ...hit.v, cached: true });
+  const tvPoc = async () => (await admin.from("tv_poc").select("data,updated_at").eq("id", 1).maybeSingle()).data;
+  // us30-verifier reads the Dow index, but this scan usually has to use Dow futures. Their prices differ, so it asks for the
+  // point of control of the index itself.
+  if (sym === "US30" && body.poc_index === true) {
+    try {
+      const h1 = await yahoo("^DJI", "60m", "1mo"), price = h1[h1.length - 1].c;
+      return json({ symbol: sym, price, source: "^DJI", poc: findPoc({ sym, h1, price, atr: atr(agg4h(h1)), dg: info.dg, src: "^DJI", tv: await tvPoc() }) });
+    } catch (e) { console.error("chart-analyst index:", String(e?.message || e).slice(0, 100)); return json({ error: "Prices are not available right now." }, 502); }
+  }
   let s;
   try { s = await series(info); } catch (e) { console.error("chart-analyst data:", String(e?.message || e).slice(0, 100)); return json({ error: "Prices are not available right now. Try again in a minute." }, 502); }
   const { data: cotRow } = await admin.from("cot_report").select("data").eq("id", 1).maybeSingle();
   const a = analyse(sym, s.d1, s.h1, cotRow?.data?.items || null, Math.floor(Date.now() / 1000));
   if (!a) return json({ error: "Not enough price history to scan this chart." }, 502);
-  const { data: tv } = await admin.from("tv_poc").select("data,updated_at").eq("id", 1).maybeSingle();
-  a.poc = findPoc({ sym, h1: s.h1, price: a.price, atr: a.atr4h, dg: info.dg, src: s.src, tv });
+  a.poc = findPoc({ sym, h1: s.h1, price: a.price, atr: a.atr4h, dg: info.dg, src: s.src, tv: await tvPoc() });
   const pp = pocOnPlan(a.plan, a.poc, a.atr4h);
   if (pp.at_level) a.plan.poc_at_level = true;
   if (pp.warning) a.plan.warnings.push(pp.warning);

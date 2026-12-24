@@ -40,6 +40,9 @@ test("gold and US30 use TradingView only on the same market", () => {
   assert.equal(findPoc(opt({ sym: "XAUUSD", src: "GC=F", tv: tv(1, "XAUUSD") }))!.source, "tradingview");
   assert.equal(findPoc(opt({ sym: "XAUUSD", src: "XAUUSD=X", tv: tv(1, "XAUUSD") }))!.source, "yahoo");
   assert.equal(findPoc(opt({ sym: "US30", src: "YM=F", tv: tv(1, "US30") }))!.source, "yahoo");
+  assert.equal(findPoc(opt({ sym: "US30", src: "YM=F", tv: tv(1, "DOWFUT") }))!.basis, "futures volume");
+  assert.equal(findPoc(opt({ sym: "US30", src: "^DJI", tv: tv(1, "US30") }))!.basis, "tick volume");
+  assert.equal(findPoc(opt({ sym: "US30", src: "^DJI", tv: tv(1, "DOWFUT") }))!.source, "yahoo");
 });
 test("position and plan notes", () => {
   const poc = (w: number) => ({ day: w, week: w, source: "yahoo", basis: "", position: "at" }) as const;
