@@ -1,23 +1,33 @@
 // Rules for the Market News agent: which feeds to read, how to read them, and what is allowed onto the page.
-// Only the BBC, which offers public RSS feeds. CNN stopped updating its own feeds in 2024, and Google News, the other way to
-// get CNN headlines, refuses requests from Supabase and allows only personal feed readers.
-const bbc = (section: string) => `https://feeds.bbci.co.uk/news/${section}/rss.xml`;
-export const FEEDS = ["world", "business", "world/middle_east", "world/europe", "world/us_and_canada", "world/asia"].map(bbc);
+// BBC articles come from its RSS feeds. CNN stopped updating its own RSS feeds in 2024, and Google News refuses requests from
+// Supabase, so CNN comes from the feed of its official YouTube channel: the latest 15 news videos.
+const bbc = (section: string) => ({ source: "BBC", url: `https://feeds.bbci.co.uk/news/${section}/rss.xml` });
+export const FEEDS = [
+  ...["world", "business", "business/economy", "world/middle_east", "world/europe", "world/us_and_canada", "world/asia"].map(bbc),
+  { source: "CNN", url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCupvZG-5ko_eiXAupbDfxWw" },
+];
 export const CATEGORIES = ["war", "forex"];
 export const ASSETS = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "XAUUSD", "US30"];
 export const MAX_PICKS = 12; // per check
 export const MAX_ITEMS = 40; // per day
-const MAX_AGE = 24 * 3600 * 1000;
+const HOUR = 3600 * 1000;
+const MAX_AGE = 24 * HOUR;
+const MAX_AGE_ECONOMY = 72 * HOUR; // economic news matters for longer, and there is less of it
 const MAX_STORIES = 60; // sent to Claude in one check
 
 // A cheap first filter, so headlines that are clearly about something else never cost a Claude call. It is wide on purpose.
-const TOPIC = new RegExp("\\b(" + [
+const words = (...w: string[]) => new RegExp("\\b(" + w.join("|") + ")\\b", "i");
+const WAR = words(
   "wars?|warfare|militar\\w*|army|navy|troops?|soldiers?|missiles?|drones?|strikes?|airstrikes?|attack\\w*|bomb\\w*|invasion|invade\\w*|ceasefire|truce|peace|nuclear|nato|hostages?|blockade|sanction\\w*|coup|houthis?|hamas|hezbollah",
   "iran\\w*|israel\\w*|gaza|ukrain\\w*|russia\\w*|putin|kremlin|zelensky\\w*|taiwan\\w*|china|chinese|north korea\\w*|syria\\w*|lebanon|yemen|venezuela\\w*|hormuz|red sea|oil|opec|crude|gas prices?|energy",
+);
+const ECONOMY = words(
   "forex|currenc\\w*|dollar|euro|eurozone|pound|sterling|yen|franc|gold|bullion|treasur\\w*|bonds?|yields?|gilts?",
-  "central banks?|federal reserve|fed|ecb|bank of (england|japan|canada)|boj|boe|rba|rbnz|snb|interest rates?|rate (cuts?|hikes?|rises?)|inflation|cpi|deflation|recession|gdp|econom\\w*|jobs?|unemployment|payrolls?|wages?|retail sales|tariffs?|trade (deal|war|talks)|exports?|imports?|budget|debt|deficit|shutdown|chancellor|election\\w*",
-].join("|") + ")\\b", "i");
-export const onTopic = (s: { title: string; summary: string }) => TOPIC.test(s.title + " " + s.summary);
+  "central banks?|federal reserve|fed|ecb|bank of (england|japan|canada)|boj|boe|rba|rbnz|snb|interest rates?|rate (cuts?|hikes?|rises?)|inflation|cpi|deflation|recession|gdp|econom\\w*|jobs?|unemployment|payrolls?|wages?|retail sales|tariffs?|trade (deal|war|talks)|exports?|imports?|budget|borrow\\w*|debt|deficit|pay growth|economists?|oecd|imf|shutdown|chancellor|election\\w*",
+);
+type Text = { title: string; summary: string };
+const onEconomy = (s: Text) => ECONOMY.test(s.title + " " + s.summary);
+export const onTopic = (s: Text) => onEconomy(s) || WAR.test(s.title + " " + s.summary);
 
 // Remembers a story by its headline, so one that is in several feeds, or gets a new link, counts once.
 export const storyKey = (s: { title: string }) =>
@@ -40,13 +50,14 @@ function field(xml: string, tag: string) {
 }
 const plain = (s: string, n: number) => decode(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim().slice(0, n);
 
-// Only links to the BBC may reach the page.
-export function safeLink(link: string) {
+// Only links to the BBC, or to a YouTube video for CNN, may reach the page.
+export function safeLink(link: string, source: string) {
   try {
     const u = new URL(link), on = (d: string) => u.hostname === d || u.hostname.endsWith("." + d);
     if (u.protocol === "http:") u.protocol = "https:";
     if (u.protocol !== "https:" || u.username || u.port) return null;
-    if (!on("bbc.co.uk") && !on("bbc.com")) return null;
+    const ok = source === "BBC" ? on("bbc.co.uk") || on("bbc.com") : u.hostname === "www.youtube.com" && /^\/(watch$|shorts\/)/.test(u.pathname);
+    if (!ok) return null;
     for (const k of [...u.searchParams.keys()]) if (/^(at_|utm_)/.test(k)) u.searchParams.delete(k);
     return u.href;
   } catch (_) { return null; }
@@ -54,12 +65,16 @@ export function safeLink(link: string) {
 
 export interface Story { id: number; source: string; title: string; summary: string; link: string; published_at: string }
 
-export function parseFeed(xml: string): Omit<Story, "id">[] {
+export function parseFeed(xml: string, source: string): Omit<Story, "id">[] {
   const out: Omit<Story, "id">[] = [];
-  for (const [item] of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi)) {
-    const title = plain(field(item, "title"), 250), link = safeLink(field(item, "link")), at = Date.parse(field(item, "pubDate"));
+  // RSS has <item>, YouTube's Atom feed has <entry>.
+  for (const [item] of xml.matchAll(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi)) {
+    const href = item.match(/<link[^>]*\shref="([^"]*)"/i)?.[1];
+    const title = plain(field(item, "title"), 250), link = safeLink(href ? decode(href) : field(item, "link"), source);
+    const at = Date.parse(field(item, "pubDate") || field(item, "published"));
     if (!title || !link || !Number.isFinite(at)) continue;
-    out.push({ source: "BBC", title, summary: plain(field(item, "description"), 300), link, published_at: new Date(at).toISOString() });
+    const summary = plain(field(item, "description") || field(item, "media:description"), 300);
+    out.push({ source, title, summary, link, published_at: new Date(at).toISOString() });
   }
   return out;
 }
@@ -68,7 +83,10 @@ export function parseFeed(xml: string): Omit<Story, "id">[] {
 export function shortlist(stories: Omit<Story, "id">[], now: number, known: string[] = []): Story[] {
   const seen = new Set<string>(known);
   return stories
-    .filter((s) => { if (!onTopic(s)) return false; const t = Date.parse(s.published_at); return t <= now + 3600 * 1000 && now - t <= MAX_AGE; })
+    .filter((s) => {
+      const age = now - Date.parse(s.published_at);
+      return onTopic(s) && age >= -HOUR && age <= (onEconomy(s) ? MAX_AGE_ECONOMY : MAX_AGE);
+    })
     .sort((a, b) => b.published_at.localeCompare(a.published_at))
     .filter((s) => {
       const k = storyKey(s);
