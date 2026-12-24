@@ -1827,7 +1827,7 @@ function svHtml(r,sym,fmt){
   const el=Date.now()-(anaRv[sym]||0),go=el<SVMS; // a repaint during the reveal carries on from the same moment
   return `<div class="sv ${bias}${go?' go':''}" ${go?`style="--e:${el}ms"`:''}><div class="svh"><b>${esc(r.name||r.symbol)}</b><span>${fmt(r.price)}</span></div>
     <div class="svm">${svDial(bias,(up-50)*1.8)}<div><div class="svk">Marcus’s sentiment</div><div class="svw"><i aria-hidden="true">${bias==='bullish'?'▲':bias==='bearish'?'▼':'◆'}</i>${bias==='sideways'?'Sideways':(bias==='bullish'?up:100-up)+'% '+bias}</div><div class="svs">${why}</div>
-     ${bias==='sideways'?'':`<div class="svn">${agree} of ${known.length} signals agree</div>`}</div></div>
+     ${bias==='sideways'?`<div class="svs" style="margin-top:4px"><b>${up===50?'Evenly split, 50% each way':up>50?`Leans ${up}% bullish`:`Leans ${100-up}% bearish`}</b></div>`:`<div class="svn">${agree} of ${known.length} signals agree</div>`}</div></div>
     <div class="svb"><div class="rpb" aria-hidden="true"><i style="width:${up}%"></i><i style="width:${100-up}%"></i></div><div class="rpl"><span>Bullish ${up}%</span><span>Bearish ${100-up}%</span></div><p>How strongly the signals lean, not your chance of winning.</p></div>
     <div class="svt">${sig.map(cell).join('')}</div>${(r.cot||{}).text?`<div class="svc">${esc(r.cot.text)}</div>`:''}</div>`;
 }
