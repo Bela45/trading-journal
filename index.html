@@ -64,6 +64,8 @@ dialog#dlg2{width:min(760px,97vw);max-height:94vh;overflow:auto}
 .gcv .gm{stroke:var(--acc);stroke-width:1}
 
 body[data-gate=home] main,body[data-gate=home] nav,body[data-gate=load] main,body[data-gate=load] nav{display:none}
+.inst{display:none}
+body[data-inst] .inst{display:block}
 body[data-gate=app] #home,body[data-gate=load] #home,body[data-gate=app] #boot,body[data-gate=home] #boot{display:none}
 #boot{display:flex;align-items:center;justify-content:center;min-height:60vh;color:var(--mute)}
 #home{max-width:1040px;margin:0 auto;padding:12px 16px 40px}
@@ -659,6 +661,7 @@ button.big{border-radius:14px}
    <p class="lead">A trading journal for forex, gold and index traders, on prop firm or personal accounts. Enter your results and it works out your balance and your daily and overall loss for you.</p>
    <div class="hcta"><button class="p big" data-hs="1">Sign in</button><button class="big" data-hc="1">Create account</button></div>
    <p class="hnote">New here? Create an account with just your email. We give you a password.</p>
+   <div class="inst" style="margin-top:12px"><button class="big" type="button" data-install="1">📲 Install app</button></div>
    <div class="prev" role="img" aria-label="Example of the loss limit meters and balance curve">
    <div class="row"><b>Example day</b><b class="win">Safe</b></div>
    <div class="pm"><div class="row"><span>Daily loss</span><span>$120 of $500</span></div><div class="bar2"><i class="fill" style="width:24%;background:var(--win)"></i></div></div>
@@ -1142,7 +1145,7 @@ function openCap(){
   $('#dlg').showModal();
   $('#cf').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),a=+f.get('amt');if(!a)return;(S.caps||(S.caps=[])).push({id:Date.now()+'',date:f.get('date'),amt:a,note:f.get('note')});save();$('#dlg').close();render()};
 }
-function vJr(){const l=[...S.trades].sort((a,b)=>b.date.localeCompare(a.date));return stats(S.trades)+syncCard()+tvList()+`<div class="card"><div class="muted" style="margin-bottom:8px">Your capital and prop firm limits are in the Capital tab.</div>
+function vJr(){const l=[...S.trades].sort((a,b)=>b.date.localeCompare(a.date));return stats(S.trades)+instCard()+syncCard()+tvList()+`<div class="card"><div class="muted" style="margin-bottom:8px">Your capital and prop firm limits are in the Capital tab.</div>
   <div class="links"><button data-mt5="1">Import trades (MT5, FundedNext, CSV, Excel)</button><button data-mk="1">Auto-sync from MT5</button><button data-tvc="1">Connect TradingView</button></div>
   <p class="muted" style="margin:0;font-size:13px">Upload the file as it is: an MT5 report (History tab, right-click, Report, HTML or Open XML), or a CSV or Excel file from FundedNext or your broker. You see a preview first, and duplicates are skipped.</p></div>${notesList()}<div class="bar"><h2>All trades</h2><button class="p" data-add="1">Add trade</button></div>`+(l.map(tradeCard).join('')||'<p class="muted">Your journal is empty. Add your first trade.</p>')+`<div class="links"><button data-export="1">Export backup</button><button data-import="1">Import backup</button></div>`}
 let fxd=null,fxw='',fxErr='',fxAt=0,fxBusy=false;
@@ -2898,6 +2901,18 @@ async function api(path,opt={},auth=false){
   if(!res.ok)throw Object.assign(new Error((j&&(j.msg||j.error_description||j.message||j.error))||'Request failed ('+res.status+')'),{status:res.status,code:j&&(j.error_code||j.code)});
   return j;
 }
+// Chrome sends this event only while the app is not installed yet, so the button hides by itself afterwards.
+let instEv=null;
+const instUp=e=>{instEv=e;document.body.toggleAttribute('data-inst',!!e)};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instUp(e)});
+addEventListener('appinstalled',()=>instUp(null));
+document.addEventListener('click',async e=>{
+  if(!instEv||!e.target.closest('[data-install]'))return;
+  // The event works once. Chrome sends a new one if the person cancels.
+  const ev=instEv;instUp(null);
+  try{await ev.prompt()}catch(x){}
+});
+function instCard(){return '<div class="card inst"><b>Install the app</b><div class="muted" style="font-size:13px">Get a Journal icon on this device and open it full screen, without the browser bar.</div><div class="links"><button class="p" type="button" data-install="1">📲 Install app</button></div></div>'}
 function syncCard(){return `<div class="card"><b>Cloud sync</b><div class="muted" id="syncst">${user?esc(user.email)+' · '+esc(sync||'Saved'):'Not signed in. Your data is only on this device.'}</div><div class="links">${user?'<button data-chpw="1">Change password</button><button data-so="1">Sign out</button>':'<button class="p" data-login="1">Sign in</button>'}</div></div>`}
 function paintAcct(){const a=$('#acct');if(!a)return;a.innerHTML=user?`<small class="muted" id="hst">${esc(sync||'Saved')}</small><button data-so="1">Sign out</button>`:'<button class="p" data-login="1">Sign in</button>'}
 function status(m){sync=m;const e=$('#syncst');if(e)e.textContent=(user?user.email+' · ':'')+m;const h=$('#hst');if(h)h.textContent=m}
