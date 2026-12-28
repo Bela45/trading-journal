@@ -1142,7 +1142,7 @@ function openCap(){
   $('#dlg').showModal();
   $('#cf').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),a=+f.get('amt');if(!a)return;(S.caps||(S.caps=[])).push({id:Date.now()+'',date:f.get('date'),amt:a,note:f.get('note')});save();$('#dlg').close();render()};
 }
-function vJr(){const l=[...S.trades].sort((a,b)=>b.date.localeCompare(a.date));return stats(S.trades)+syncCard()+tvList()+`<div class="card"><div class="muted" style="margin-bottom:8px">Your capital and prop firm limits are in the Capital tab.</div>
+function vJr(){const l=[...S.trades].sort((a,b)=>b.date.localeCompare(a.date));return stats(S.trades)+syncCard()+cpCard()+tvList()+`<div class="card"><div class="muted" style="margin-bottom:8px">Your capital and prop firm limits are in the Capital tab.</div>
   <div class="links"><button data-mt5="1">Import trades (MT5, FundedNext, CSV, Excel)</button><button data-mk="1">Auto-sync from MT5</button><button data-tvc="1">Connect TradingView</button></div>
   <p class="muted" style="margin:0;font-size:13px">Upload the file as it is: an MT5 report (History tab, right-click, Report, HTML or Open XML), or a CSV or Excel file from FundedNext or your broker. You see a preview first, and duplicates are skipped.</p></div>${notesList()}<div class="bar"><h2>All trades</h2><button class="p" data-add="1">Add trade</button></div>`+(l.map(tradeCard).join('')||'<p class="muted">Your journal is empty. Add your first trade.</p>')+`<div class="links"><button data-export="1">Export backup</button><button data-import="1">Import backup</button></div>`}
 let fxd=null,fxw='',fxErr='',fxAt=0,fxBusy=false;
@@ -2284,7 +2284,7 @@ function openEvent(){
 function shrink(file){return new Promise(r=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=u})}
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-uai],[data-ana],[data-anas],[data-anac],[data-anaq],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-maon],[data-maoff],[data-madev],[data-maph],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
+  const t=e.target.closest('[data-t],[data-d],[data-m],[data-add],[data-adde],[data-del],[data-dele],[data-sym],[data-c],[data-nfp],[data-close],[data-export],[data-import],[data-shot],[data-delshot],[data-mt5],[data-mk],[data-tvc],[data-tvk],[data-tvr],[data-tvl],[data-tvcp],[data-tvdel],[data-cp],[data-mkc],[data-mkr],[data-mkdl],[data-mkcp],[data-note],[data-on],[data-hs],[data-hc],[data-fxr],[data-cotr],[data-plr],[data-avr],[data-gtf],[data-gref],[data-gai],[data-uai],[data-ana],[data-anas],[data-anac],[data-anaq],[data-uref],[data-tsel],[data-utf],[data-ugo],[data-anago],[data-ntf],[data-nts],[data-nta],[data-ntr],[data-ntx],[data-ntd],[data-ntp],[data-ntt],[data-ntq],[data-ntv],[data-ggo],[data-pa],[data-maon],[data-maoff],[data-madev],[data-maph],[data-fxw],[data-reset],[data-ac],[data-ct],[data-gv],[data-gu],[data-gcsv],[data-fm],[data-rs],[data-gm],[data-gl],[data-edt],[data-edtr],[data-dti],[data-edshot],[data-addcap],[data-delcap],[data-delday],[data-login],[data-su],[data-so],[data-resend],[data-forgot],[data-chpw],[data-plink]'),img=e.target.closest('[data-z]');
   if(img){const d=$('#dlg');d.innerHTML=`<img src="${img.src}" alt="Screenshot" style="width:100%"><button data-close="1" style="margin-top:8px">Close</button>`;d.showModal();return}
   if(!t)return;const D=t.dataset;
   if(D.t)tab=D.t;
@@ -2350,6 +2350,7 @@ document.addEventListener('click',e=>{
   else if(D.tvl)return tvSaveLayout();
   else if(D.tvcp)return tvCopy(D.tvcp,t);
   else if(D.tvdel){tomb(D.tvdel);S.tvl=(S.tvl||[]).filter(x=>x.id!==D.tvdel);save();render()}
+  else if(D.cp)return cpDo(D.cp,D.id);
   else if(D.mkc)return mkCreate();
   else if(D.mkr)return mkRevoke();
   else if(D.mkdl)return mkDownload();
@@ -2841,6 +2842,73 @@ function tvSaveLayout(){
   if(v&&!tvLayoutOk(v)){e.textContent='That is not a TradingView chart link. It looks like https://www.tradingview.com/chart/AbCd1234/';return}
   S.tvLayout=v;save();e.textContent='';const b=$('[data-tvl]');if(b)b.textContent=v?'Saved ✓':'Removed ✓';
 }
+// ---- Send signals to the user's own Signal Copier, which places them in MT5 (copier Edge Function) ----
+const cpApi=b=>api('/functions/v1/copier',{method:'POST',body:JSON.stringify(b)},true);
+const CPA={breakeven:'Breakeven',close_half:'Close half',close:'Close',cancel:'Cancel order'};
+let cpBusy=false,cpWait=null; // cpWait: a signal with no answer yet. It keeps its id, so sending it again cannot trade twice.
+const cpId=()=>'sg-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+const cpText=s=>s.action?CPA[s.action]:`${s.side==='buy'?'Buy':'Sell'} ${s.symbol} ${s.entry?'at '+s.entry:'at the market price'}, stop loss ${s.sl}${s.tp.length?', take profit '+s.tp.join(', '):''}`;
+function cpCard(){
+  const l=[...(S.sigs||[])].sort((a,b)=>b.t.localeCompare(a.t)).slice(0,5);
+  return `<div class="card"><div class="row"><b>Signals to MT5</b><button class="p" data-cp="open">Send signal to MT5</button></div>${l.map(x=>`<div style="margin-top:10px"><div>${esc(x.text)}</div><div class="muted" style="font-size:12px">${esc(new Date(x.t).toLocaleString('en',{timeZone:S.tz,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}))}${x.last?' · '+esc(x.last):''}</div><div class="links" style="margin:6px 0 0">${Object.entries(CPA).map(([k,v])=>`<button data-cp="${k}" data-id="${esc(x.id)}">${v}</button>`).join('')}</div></div>`).join('')}</div>`;
+}
+function cpBox(html){const d=$('#dlg');d.innerHTML=`<div><b>Send signal to MT5</b>${html}</div>`;if(!d.open)d.showModal()}
+const cpClose='<button data-close="1">Close</button>';
+async function openCp(){
+  if(!user)return openLogin('Sign in first to send signals.');
+  if(cpWait)return cpUnknown('No answer from the copier.');
+  cpBox('<p class="muted">Loading…</p>');
+  let st;try{st=await cpApi({action:'status'})}catch(x){return cpBox(`<p class="loss">${esc(isNet(x)?'Cannot reach the server.':x.message)}</p><div class="row">${cpClose}</div>`)}
+  if(!st.host)return cpBox(`<p class="muted">Connect your Signal Copier once. In the copier open <b>Connections</b>, and under <b>Your website</b> create a key.</p>
+  <label>Copier address<input id="cph" inputmode="url" autocomplete="off" placeholder="my-copier.zap.cloud"></label><label>Copier key<input id="cpk" type="password" autocomplete="off" placeholder="sc_…"></label>
+  <p id="cperr" class="loss" role="alert"></p><div class="row"><button class="p" data-cp="connect">Connect</button>${cpClose}</div>`);
+  cpBox(`<div class="two"><label>Instrument<input id="cps" list="cpl" autocomplete="off" autocapitalize="characters" value="XAUUSD"></label><label>Side<select id="cpd"><option value="buy">Buy<option value="sell">Sell</select></label></div>
+  <datalist id="cpl">${PAIRS.filter(p=>!/^US\d\dY$/.test(p)).map(p=>`<option value="${p}">`).join('')}</datalist>
+  <div class="two"><label>Entry<input id="cpe" type="number" step="any" min="0" inputmode="decimal" placeholder="Market price"></label><label>Stop loss<input id="cpsl" type="number" step="any" min="0" inputmode="decimal"></label></div>
+  <div class="two"><label>Take profit 1<input id="cp1" type="number" step="any" min="0" inputmode="decimal"></label><label>Take profit 2<input id="cp2" type="number" step="any" min="0" inputmode="decimal"></label></div>
+  <p class="muted" style="font-size:13px;margin:8px 0">Leave Entry empty to trade now. The lot size and limits come from your copier.</p>
+  <p id="cperr" class="loss" role="alert"></p><div class="row"><button class="p" data-cp="send">Send</button>${cpClose}</div>
+  <p class="muted" style="font-size:12px;margin:12px 0 0">Connected to ${esc(st.host)}</p><div class="links" style="margin:4px 0 0"><button data-cp="off">Disconnect</button></div>`);
+}
+async function cpConnect(){
+  const e=$('#cperr'),b=$('[data-cp=connect]');e.textContent='';b.disabled=true;b.textContent='Checking…';
+  try{await cpApi({action:'connect',host:$('#cph').value,key:$('#cpk').value});openCp()}catch(x){if($('#cperr')===e){e.textContent=isNet(x)?'Cannot reach the server.':x.message;b.disabled=false;b.textContent='Connect'}}
+}
+function cpRead(){
+  const n=q=>{const i=$(q);if(!i.validity.valid)throw new Error('Check the numbers.');return i.value===''?null:+i.value};
+  const s={id:cpId(),symbol:$('#cps').value.trim().toUpperCase().replace(/[\s/]/g,''),side:$('#cpd').value,entry:n('#cpe'),sl:n('#cpsl'),tp:[n('#cp1'),n('#cp2')].filter(v=>v!==null)};
+  if(!s.symbol)throw new Error('Enter the instrument, for example XAUUSD.');
+  if(s.sl===null)throw new Error('Enter a stop loss.');
+  return s;
+}
+async function cpSend(s){
+  if(cpBusy)return;cpBusy=true;cpWait=s;
+  const p=s.action&&(S.sigs||[]).find(x=>x.id===s.reply_to);
+  cpBox(`<p>${esc((p?p.text+': ':'')+cpText(s))}</p><p class="muted">Sending…</p>`);
+  let r;
+  try{r=await cpApi({action:'send',signal:s})}
+  catch(x){if(isNet(x)||x.status>=500)r={unknown:true,message:'No answer.'};else r={ok:false,message:x.message,orders:[]}}
+  cpBusy=false;
+  if(!r||r.unknown)return cpUnknown(r&&r.message||'No answer.');
+  cpWait=null;
+  if(p){p.last=CPA[s.action]+(r.ok?' done':' failed');p.upd=Date.now();save()}
+  else if(r.ok||r.orders.length){S.sigs=[...(S.sigs||[]),{id:s.id,t:new Date().toISOString(),text:cpText(s),last:r.ok?'Sent':'Problem: '+r.message,upd:Date.now()}].slice(-50);save()}
+  render();
+  cpBox(`<p>${esc(cpText(s))}</p><p class="${r.ok?'win':'loss'}" role="status"><b>${r.ok?'Done':'Not completed'}</b>${r.message?'. '+esc(r.message):''}</p>${r.orders.length?`<ul style="margin:0 0 10px;padding-left:20px">${r.orders.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:''}<div class="row">${cpClose}</div>`);
+}
+function cpUnknown(m){cpBox(`<p>${esc(cpText(cpWait))}</p><p class="loss" role="alert">${esc(m)} It may have been placed, so check MT5.</p><p class="muted">Trying again is safe. The copier never trades the same signal twice.</p><div class="row"><button class="p" data-cp="again">Try again</button><button data-cp="drop">Stop trying</button></div>`)}
+async function cpDo(k,id){
+  if(k==='open')return openCp();
+  if(k==='connect')return cpConnect();
+  if(k==='again')return cpWait&&cpSend(cpWait);
+  if(k==='drop'){const s=cpWait;cpWait=null;if(s&&!s.action){S.sigs=[...(S.sigs||[]),{id:s.id,t:new Date().toISOString(),text:cpText(s),last:'Not confirmed, check MT5',upd:Date.now()}].slice(-50);save();render()}return $('#dlg').close()}
+  if(k==='off'){if(!confirm('Disconnect your copier from this journal?'))return;try{await cpApi({action:'disconnect'})}catch(x){$('#cperr').textContent=x.message;return}return openCp()}
+  if(k==='send'){let s;try{s=cpRead()}catch(x){$('#cperr').textContent=x.message;return}if(confirm('Send to MT5?\n\n'+cpText(s)))cpSend(s);return}
+  if(!user)return openLogin('Sign in first to send signals.');
+  if(cpWait)return cpUnknown('No answer from the copier.');
+  const x=(S.sigs||[]).find(v=>v.id===id);
+  if(x&&confirm(CPA[k]+'?\n\n'+x.text))cpSend({id:cpId(),reply_to:id,action:k});
+}
 async function mkApi(action){return api('/functions/v1/mt5-sync',{method:'POST',body:JSON.stringify({action})},true)}
 function mkDownload(){const m=S.mt5||{},cfg={url:location.origin.startsWith('http')?undefined:undefined};const c={};if(mkKey)c.key=mkKey;if(m.login)c.login=String(m.login);if(m.server)c.server=m.server;
   const src=Object.keys(c).length?MT5PY.replace('EMBEDDED = {}',()=>'EMBEDDED = '+JSON.stringify(c)):MT5PY;
@@ -2906,7 +2974,7 @@ const tomb=(...ids)=>{S.del=S.del||{};ids.forEach(i=>S.del[i]=1)};
 function mergeData(c,l){
   const del={...(c.del||{}),...(l.del||{})};
   const u=(a,b)=>{const m=new Map();for(const x of [...(a||[]),...(b||[])]){if(del[x.id])continue;const o=m.get(x.id);if(!o||(x.upd||0)>=(o.upd||0))m.set(x.id,x)}return [...m.values()]};
-  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tvl:u(c.tvl,l.tvl),notes:{...(c.notes||{}),...(l.notes||{})}};
+  return{...c,...l,del,trades:u(c.trades,l.trades),events:u(c.events,l.events),shots:u(c.shots,l.shots),caps:u(c.caps,l.caps),tvl:u(c.tvl,l.tvl),sigs:u(c.sigs,l.sigs),notes:{...(c.notes||{}),...(l.notes||{})}};
 }
 async function push(){
   clearTimeout(pt);if(!user)return;
@@ -3061,7 +3129,7 @@ function openNewPw(){
 async function signOut(){mn=null;mnErr='';mnAt=0;rp=null;rpDay='';rpAt=0;rpErr='';fxd=null;fxErr='';fxAt=0;
   if(dirty)await push();
   try{await api('/auth/v1/logout',{method:'POST'},true)}catch(e){}
-  user=null;sync='';anaChats={};ma=maNew();if($('#bell').open)$('#bell').close();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
+  user=null;sync='';anaChats={};cpWait=null;ma=maNew();if($('#bell').open)$('#bell').close();setSess(null);S={trades:[],events:[],shots:[]};dirty=false;try{localStorage.removeItem('tj1');localStorage.removeItem('tjd')}catch(e){}
   load();render();
 }
 (function takeHash(){
