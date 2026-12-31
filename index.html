@@ -579,7 +579,7 @@ dialog::backdrop{background:rgba(3,6,12,.62);-webkit-backdrop-filter:blur(5px);b
 .gt .gb{font-weight:800;letter-spacing:.04em;text-shadow:0 0 24px currentColor}
 .gt .gbar{height:7px;border-radius:99px;background:#18233f}.gt .gbar i{border-radius:99px;background:linear-gradient(90deg,#3b82f6,#2ee6b0)}
 .gt .gtf button{border-radius:10px}.gt .gtf button.on{box-shadow:0 4px 14px rgba(43,92,255,.45)}
-.gt .gr{font-variant-numeric:tabular-nums}
+.gt .gr{font-variant-numeric:tabular-nums}.cotm{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03)}.cotm .row{align-items:center}
 /* currency strength and direction */
 .fxt{height:10px;border-radius:99px}.fxp,.fxn{border-radius:99px}
 .dch{font-weight:700}
@@ -1106,7 +1106,7 @@ async function fetchCot(){
   if(!user||cotBusy)return;cotBusy=true;
   try{cotd=await api('/functions/v1/cot',{method:'POST',body:'{}'},true);cotErr='';cotAt=Date.now()}
   catch(x){cotErr=isNet(x)?'Cannot reach the COT service. Check your connection.':x.status===401?'Please sign in again.':(x.message||'The COT report is unavailable right now.');cotAt=Date.now()-25*60*1000}
-  cotBusy=false;if(tab==='cot')render();
+  cotBusy=false;if(tab==='cot')render();else if(tab==='ch')render()
 }
 function maybeCot(){if(user&&tab==='cot'){maybePl();maybeAv();if(!cotBusy&&Date.now()-cotAt>30*60*1000)fetchCot()}}
 function cotView(items){
@@ -1120,6 +1120,22 @@ function cotView(items){
   return out;
 }
 const fmN=n=>(n<0?'−':'+')+Math.abs(Math.round(n)).toLocaleString('en');
+// Latest COT for Gold and US30, shown inside their bias terminals
+function cotMini(k,label){
+  const it=cotd&&cotd.items&&cotd.items[k];
+  if(!it)return `<div class="cotm"><div class="muted" style="font-size:12px">${cotErr?esc(cotErr):'Loading the latest COT…'}</div></div>`;
+  const dt=(it.date||cotd.date)?new Date((it.date||cotd.date)+'T12:00:00Z').toLocaleDateString('en',{day:'numeric',month:'short',timeZone:'UTC'}):'';
+  const tag=it.bias==='bullish'?'<span class="ctag b">Bullish</span>':it.bias==='bearish'?'<span class="ctag s">Bearish</span>':'<span class="ctag">Neutral</span>';
+  const h=(it.hist||[]).slice(-26);
+  return `<div class="cotm"><div class="row"><b>Latest COT · ${esc(label)}</b>${tag}</div>
+  <div class="muted" style="font-size:12px">Positions as of ${esc(dt)}. Big speculators (non-commercial).</div>
+  <div class="row" style="margin-top:4px"><span class="muted">Net position</span><b class="${cls(it.net)}">${fmN(it.net)}</b></div>
+  <div class="row"><span class="muted">Change since last report</span><b class="${cls(it.chg)}">${fmN(it.chg)}</b></div>
+  <div class="row"><span class="muted">Change, last 4 weeks</span><b class="${cls(it.chg4)}">${fmN(it.chg4)}</b></div>
+  <div class="row"><span class="muted">Position vs last year</span><b>${it.idx}/100</b></div>
+  <div class="cotbar" role="img" aria-label="Position ${it.idx} out of 100 compared with the past year"><i style="width:${it.idx}%"></i></div>
+  ${h.length>1?`<div class="muted" style="font-size:12px;margin-top:4px">Net position, last ${h.length} reports</div>${spark(h,it.net>=0?'#34d399':'#f87171')}`:''}
+  ${it.crowded?`<div class="muted" style="font-size:12px;margin-top:4px">Positioning is ${esc(it.crowded)}. Trends can reverse from extremes.</div>`:''}</div>`}
 function cotCard(k,it){
   const tag=it.bias==='bullish'?'<span class="ctag b">Bullish</span>':it.bias==='bearish'?'<span class="ctag s">Bearish</span>':'<span class="ctag">Neutral</span>';
   return `<div class="card"><div class="row"><b>${esc(it.name)}</b>${tag}</div>
@@ -1402,7 +1418,7 @@ function vCot(){
   <p class="muted" style="font-size:12px;margin:6px 0 0">Score runs from −1 (weak) to +1 (strong). It combines where big speculators are positioned compared with the past year and how that changed this week.</p></div>
   <div class="card"><b>Ideas for the week</b><div style="margin-top:6px">${recs}</div>
   <div style="margin-top:6px;border-top:1px solid var(--line);padding-top:4px">${cm('XAU','Gold')}${cm('US30','US30')}</div>
-  <p class="muted" style="font-size:12px;margin:8px 0 0">These are ideas from positioning only, not advice. Positions are as of Tuesday, so check your own chart, news and risk limits before entering.</p></div>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">These are ideas from positioning only, not advice. Positions are as of the report date shown above, so check your own chart, news and risk limits before entering.</p></div>
   ${botCard(v)}
   ${avCard()}
   ${sigCard(v)}
@@ -1438,7 +1454,7 @@ function us30Card(){
     const tf=ubTf==='all'?ub.tf['4h']:ub.tf[ubTf],L=ub.levels||{},closed=ub.lastBar&&Date.now()-Date.parse(ub.lastBar)>3*3600*1000;
     const ago=ub.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(ub.updated_at))/60000)):0;
     const tr=t=>t==='bull'?'Up':t==='bear'?'Down':'Flat',f=n=>typeof n==='number'?n.toLocaleString('en',{maximumFractionDigits:2}):'–';
-    const cot=ub.cot?`<div class="gr"><span class="muted">Big-trader positions (COT)</span><b>${esc(ub.cot.bias)}</b></div>`:'';
+    const cot=cotMini('US30','US30');
     body=`<div class="gtf" role="tablist">${[['all','Combined'],['1h','1H'],['4h','4H']].map(([k,n])=>`<button class="${ubTf===k?'on':''}" data-utf="${k}">${n}</button>`).join('')}</div>
     <div class="row" style="align-items:flex-end"><div><div class="muted" style="font-size:12px">Directional bias</div><div class="gb ${cls2}">${lab.toUpperCase()}</div></div><div style="text-align:right"><div class="muted" style="font-size:12px">Signal strength</div><b style="font-size:20px">${lab==='neutral'?'–':conv+'%'}</b></div></div>
     <div class="gbar" aria-hidden="true"><i style="width:${lab==='neutral'?8:conv}%"></i></div>
@@ -1456,7 +1472,7 @@ function us30Card(){
   }
   return `<div class="card gt" id="us30Card">${head}${body}</div>`;
 }
-function maybeGold(){if(user&&tab==='ch'&&!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
+function maybeGold(){if(user&&tab==='ch'&&!cotBusy&&(!cotd||Date.now()-cotAt>30*60*1000))fetchCot();if(user&&tab==='ch'&&!ubBusy&&Date.now()-ubAt>10*60*1000)fetchUs30();if(user&&tab==='ch'){paInit();if(!gbBusy&&Date.now()-gbAt>10*60*1000)fetchGold();else maybeGai()}}
 // AI worker: Claude checks the gold bias against your conditions (gold-verifier Edge Function).
 // Runs by itself when the gold picture changes (bias, COT, trend, candle or price reaching a level) and at least every 2 hours
 // while the Charts tab is open and the market is open; Re-check runs it now.
@@ -1580,7 +1596,7 @@ function goldCard(){
     const tf=gbTf==='all'?gb.tf['4h']:gb.tf[gbTf],L=gb.levels||{},closed=gb.lastBar&&Date.now()-Date.parse(gb.lastBar)>3*3600*1000;
     const ago=gb.updated_at?Math.max(0,Math.round((Date.now()-Date.parse(gb.updated_at))/60000)):0;
     const tr=t=>t==='bull'?'Up':t==='bear'?'Down':'Flat';
-    const cot=gb.cot?`<div class="gr"><span class="muted">Big-trader positions (COT)</span><b>${esc(gb.cot.bias)}</b></div>`:'';
+    const cot=cotMini('XAU','Gold');
     body=`<div class="gtf" role="tablist">${[['all','Combined'],['1h','1H'],['4h','4H']].map(([k,n])=>`<button class="${gbTf===k?'on':''}" data-gtf="${k}">${n}</button>`).join('')}</div>
     <div class="row" style="align-items:flex-end"><div><div class="muted" style="font-size:12px">Directional bias</div><div class="gb ${cls2}">${lab.toUpperCase()}</div></div><div style="text-align:right"><div class="muted" style="font-size:12px">Signal strength</div><b style="font-size:20px">${lab==='neutral'?'–':conv+'%'}</b></div></div>
     <div class="gbar" aria-hidden="true"><i style="width:${lab==='neutral'?8:conv}%"></i></div>
